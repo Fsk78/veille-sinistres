@@ -100,7 +100,9 @@ const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 const decode = s => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e.toLowerCase()] ?? m));
 const strip = s => decode(String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
 async function getText(u, opt = {}) {
-  const r = await fetch(u, { ...opt, signal: AbortSignal.timeout(opt.ms || 30000), headers: { 'User-Agent': 'Mozilla/5.0 (VeilleSinistres)', ...(opt.headers || {}) } });
+  let r;
+  try { r = await fetch(u, { ...opt, signal: AbortSignal.timeout(opt.ms || 30000), headers: { 'User-Agent': 'Mozilla/5.0 (VeilleSinistres)', ...(opt.headers || {}) } }) }
+  catch (e) { throw new Error(`${new URL(u).hostname} injoignable (${e.cause?.code || e.cause?.message || e.name})`) }
   if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + new URL(u).hostname);
   return r.text();
 }
@@ -220,7 +222,7 @@ const GRID = []; for (let la = 41.5; la <= 51.01; la += 0.5) for (let lo = -5; l
 GRID.push([16.25, -61.55], [16.0, -61.7], [14.64, -61.02], [14.5, -60.9], [4.93, -52.33], [5.5, -54], [-20.9, 55.45], [-21.25, 55.55], [-21.1, 55.3], [-12.78, 45.23]);
 async function srcMeteo(c) {
   const gustMin = Math.min(150, Math.max(60, +c.p('GUST_MIN') || 90));
-  const chunks = []; for (let i = 0; i < GRID.length; i += 150) chunks.push(GRID.slice(i, i + 150));
+  const chunks = []; for (let i = 0; i < GRID.length; i += 50) chunks.push(GRID.slice(i, i + 50));
   const res = await pool(chunks, 2, ch => getJSON('https://api.open-meteo.com/v1/forecast?latitude=' + ch.map(p => p[0]).join(',') + '&longitude=' + ch.map(p => p[1]).join(',') + '&daily=wind_gusts_10m_max,weather_code&past_days=9&forecast_days=1&timezone=auto'));
   if (res.every(r => r instanceof Error)) throw new Error('Open-Meteo : ' + res[0].message);
   const hits = [];
