@@ -11,7 +11,7 @@
 // --- analyse (identique à la V1, testée par test_pure.js) ---
 const DEPS={'01':'Ain','02':'Aisne','03':'Allier','04':'Alpes-de-Haute-Provence','05':'Hautes-Alpes','06':'Alpes-Maritimes','07':'Ardèche','08':'Ardennes','09':'Ariège','10':'Aube','11':'Aude','12':'Aveyron','13':'Bouches-du-Rhône','14':'Calvados','15':'Cantal','16':'Charente','17':'Charente-Maritime','18':'Cher','19':'Corrèze','2A':'Corse-du-Sud','2B':'Haute-Corse','21':"Côte-d'Or",'22':"Côtes-d'Armor",'23':'Creuse','24':'Dordogne','25':'Doubs','26':'Drôme','27':'Eure','28':'Eure-et-Loir','29':'Finistère','30':'Gard','31':'Haute-Garonne','32':'Gers','33':'Gironde','34':'Hérault','35':'Ille-et-Vilaine','36':'Indre','37':'Indre-et-Loire','38':'Isère','39':'Jura','40':'Landes','41':'Loir-et-Cher','42':'Loire','43':'Haute-Loire','44':'Loire-Atlantique','45':'Loiret','46':'Lot','47':'Lot-et-Garonne','48':'Lozère','49':'Maine-et-Loire','50':'Manche','51':'Marne','52':'Haute-Marne','53':'Mayenne','54':'Meurthe-et-Moselle','55':'Meuse','56':'Morbihan','57':'Moselle','58':'Nièvre','59':'Nord','60':'Oise','61':'Orne','62':'Pas-de-Calais','63':'Puy-de-Dôme','64':'Pyrénées-Atlantiques','65':'Hautes-Pyrénées','66':'Pyrénées-Orientales','67':'Bas-Rhin','68':'Haut-Rhin','69':'Rhône','70':'Haute-Saône','71':'Saône-et-Loire','72':'Sarthe','73':'Savoie','74':'Haute-Savoie','75':'Paris','76':'Seine-Maritime','77':'Seine-et-Marne','78':'Yvelines','79':'Deux-Sèvres','80':'Somme','81':'Tarn','82':'Tarn-et-Garonne','83':'Var','84':'Vaucluse','85':'Vendée','86':'Vienne','87':'Haute-Vienne','88':'Vosges','89':'Yonne','90':'Territoire de Belfort','91':'Essonne','92':'Hauts-de-Seine','93':'Seine-Saint-Denis','94':'Val-de-Marne','95':"Val-d'Oise",'971':'Guadeloupe','972':'Martinique','973':'Guyane','974':'La Réunion','976':'Mayotte'};
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[’`]/g,"'").replace(/[-\s]+/g,' ').trim();
-const DEPN=Object.fromEntries(Object.entries(DEPS).map(([c,n])=>[norm(n),c]));DEPN['reunion']='974';
+const DEPN=Object.fromEntries(Object.entries(DEPS).map(([c,n])=>[norm(n),c]));DEPN['reunion']='974';const DROMN=new Set(['guadeloupe','martinique','guyane','la reunion','reunion','mayotte']);
 const TYPES={incendie:{l:'Incendie',c:'#e4572e'},inondation:{l:'Inondation / crue',c:'#1f6fd1'},tempete:{l:'Tempête / vent',c:'#7a4fc9'},grele:{l:'Grêle',c:'#0f9fae'},catnat:{l:'CATNAT',c:'#8a5a2b'},bris:{l:'Bris de machine',c:'#d99a00'},autre:{l:'Explosion, effondrement, dégât des eaux',c:'#4a5563'}};
 const RX=[
   ['catnat',/catastrophe naturelle|\bcat ?nat\b/],
@@ -22,10 +22,10 @@ const RX=[
   ['incendie',/\bincendi|\bfeux?\b|\bflammes\b|\bembrase|\bcalcine|\bravage par le feu/],
   ['autre',/\bexplos|\beffondr|\becroul|degats? des eaux|fuite de gaz|rupture de canalisation/],
 ];
-const NOISE=/feux? verts?|feux? d'artifice|cessez le feu|coup de feu|armes? a feu|feux? rouges?|feux? tricolores?|feux? de signalisation|feux? de camp|sous le feu des|feu sacre|feux? de la rampe|\bguerre\b|ukraine|\bgaza\b|israel|russie|liban|syrie|soudan|etats unis|californie|australie|canada|bresil|espagne|italie|portugal|allemagne|belgique|suisse|royaume uni|angleterre|\bgrece\b|turquie|maroc|algerie|tunisie|\bchine\b|\binde\b|japon|indonesie|philippines|mexique/;
+const NOISE=/feux? verts?|feux? d'artifice|cessez le feu|coup de feu|armes? a feu|feux? rouges?|feux? tricolores?|feux? de signalisation|feux? de camp|sous le feu des|feu sacre|feux? de la rampe|\bguerre\b|ukraine|\bgaza\b|israel|russie|liban|syrie|soudan|etats unis|californie|australie|canada|bresil|espagne|italie|portugal|allemagne|belgique|suisse|royaume uni|angleterre|\bgrece\b|turquie|maroc|algerie|tunisie|\bchine\b|\binde\b|japon|indonesie|philippines|mexique|argentin|patagonie|\bchili\b|\bperou\b|bolivie|colombie|venezuela|quebec|ontario|new york|floride|texas|irlande|ecosse|pays bas|suede|norvege|pologne|roumanie|\biran\b|\birak\b|pakistan|bangladesh|vietnam|thailande|\bcoree\b|nigeria|\bkenya\b|egypte|madagascar|\bexercice|\bprevention|\bppri\b|\bproces\b|\bprison\b|\bcondamn|\btribunal\b|\bjuge(?:s|ment)?\b|zone inondable|\bnormes?\b|\berosion\b|\bcommentez\b|d'ici (?:a|\d)/;
 function classify(text){const t=norm(text);if(NOISE.test(t))return null;for(const [k,r] of RX)if(r.test(t))return k;return null}
-function severity(text){const t=norm(text);
-  if(/\bmorts?\b|\bdeces\b|\bdecede|\btue[es]?\b|\bvictimes?\b|entierement|\bravage|\bdetruit|dizaines? de|centaines? de|\bevacu|\breloge|sans abri|inhabitable|\beffondr|vigilance rouge|alerte rouge/.test(t))return 3;
+function severity(text){const t=norm(text).replace(/\b(?:aucune?|pas de|sans faire de|sans|ni) (?:victimes?|blesses?|morts?)\b/g,' ');
+  if(/\bmorts?\b|\bmeurt\b|\bperi\b|sans vie|\bdeces\b|\bdecede|\btue[es]?\b|\bvictimes?\b|entierement|\bravage|\bdetruit|dizaines? de|centaines? de|\bevacu|\breloge|sans abri|inhabitable|\beffondr|vigilance rouge|alerte rouge/.test(t))return 3;
   if(/\bblesse|\bdegats\b|\bendommag|\bimportant|\bviolent|\bsinistr|vigilance orange|\bintoxiqu|\bgros incendie|\bspectaculaire/.test(t))return 2;return 1}
 const JOIN=new Set(['sur','sous','les','lès','le','la','de','du','des','en','et','aux','au','lez','l','d']);
 const STOP=new Set(['incendie','incendies','feu','feux','pompiers','pompier','sapeurs','inondation','inondations','tempete','grele','video','videos','photos','direct','info','infos','faits divers','drame','alerte','france','un','une','le','la','les','l','des','ce','cette','mis','urgent','exclusif','meteo','orages','orage','crues','crue','vigilance','ville','commune','quartier','centre','rue','avenue','boulevard','place','route','nord','sud','est','ouest','janvier','fevrier','mars','avril','mai','juin','juillet','aout','septembre','octobre','novembre','decembre','lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche','noel','ile de france']);
@@ -41,8 +41,8 @@ function grab(s){const out=[];
 // Lieux candidats d'un titre, dans l'ordre d'essai. kind: c = commune, d = département seul, x = l'un ou l'autre
 function placeCandidates(title){
   const s=String(title).replace(/^\s*\[[^\]]*\]\s*/,'');const out=[];const deps=[];
-  const push=(words,kind,prefix)=>{for(let n=words.length;n>=1;n--){let name=words.slice(0,n).join(' ');if(prefix)name=prefix+' '+name;const k=norm(name);if(!STOP.has(k)&&k.length>1)out.push({name,kind})}};
-  const pre=s.match(/^([A-ZÀ-ÖØ-Þ][^:.!?]{1,45}?)\s*[.:]\s/);if(pre)push(grab(pre[1]),'x');
+  const push=(words,kind,prefix)=>{if(!words.length)return;let name=words.join(' ');if(prefix)name=prefix+' '+name;const k=norm(name);if(!STOP.has(k)&&k.length>1)out.push({name,kind})};
+  const pre=s.match(/^([A-ZÀ-ÖØ-Þ][^:.!?]{1,45}?)\s*[.:]\s/);if(pre){const g=grab(pre[1]);if(g.join(' ')===pre[1].trim().replace(/\s+/g,' '))push(g,'x')}
   for(const m of s.matchAll(/\(([^)]{1,40})\)/g)){const v=m[1].trim();if(/^(?:\d{2,3}|2[AB])$/.test(v)){if(DEPS[v])deps.push(v)}else push(grab(v),'x')}
   for(const m of s.matchAll(/(?:^|[\s(«"])(à|au|aux|près de|près d['’]|à proximité de|vers|sur la commune de|commune de|ville de)\s*(?=[A-ZÀ-ÖØ-Þ])/g)){
     const w=grab(s.slice(m.index+m[0].length));const p=m[1];
@@ -50,7 +50,7 @@ function placeCandidates(title){
   for(const m of s.matchAll(/(?:^|\s)(dans l['’]|dans les|dans le|dans la|en)\s*(?=[A-ZÀ-ÖØ-Þ])/g))push(grab(s.slice(m.index+m[0].length)),'d');
   const seen=new Set();const cands=[];
   for(const c of out){const k=norm(c.name);
-    if(c.kind!=='c'&&DEPN[k]&&k!=='paris'){deps.push(DEPN[k]);continue}
+    if((c.kind!=='c'||DROMN.has(k))&&DEPN[k]&&k!=='paris'){deps.push(DEPN[k]);continue}
     if(c.kind==='d'||seen.has(k))continue;seen.add(k);cands.push(c.name)}
   return {cands:cands.slice(0,5),deps:[...new Set(deps)]}}
 function parseCSV(t){const L=String(t).trim().split(/\r?\n/);if(!/^latitude,/.test(L[0]||''))return null;const h=L[0].split(',');return L.slice(1).filter(Boolean).map(l=>{const v=l.split(',');const o={};h.forEach((k,i)=>o[k]=v[i]);return o})}

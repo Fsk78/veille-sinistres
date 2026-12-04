@@ -16,12 +16,18 @@ for (const k of ['events', 'geo', 'state']) {
   else { console.error(`Impossible de relire ${k}.json (${r.status || r.e?.message}) : collecte annulée`); process.exit(1) }
 }
 
+// Augmenter ce numéro quand les règles de classement changent : la collecte repart alors de zéro
+// (les sources fournissent elles-mêmes 10 jours d'historique, sauf Vigicrues).
+const DATA_VERSION = 2;
+if (prev.state && prev.state._collecte?.version !== DATA_VERSION) { console.log('Nouvelles règles : historique et géocodage recalculés'); delete prev.events; delete prev.geo; delete prev.state }
+
 const KEYS = ['FIRMS_KEY', 'X_BEARER', 'X_QUERY', 'X_EVERY', 'X_MAX', 'TELEGRAM_CHANNELS', 'INSTAGRAM_TOKEN', 'INSTAGRAM_USER_ID', 'INSTAGRAM_ACCOUNTS', 'GUST_MIN'];
 const cfg = Object.fromEntries(KEYS.map(k => [k, (process.env[k] || '').trim()]).filter(([, v]) => v));
 const VS = {
   async get(k) { return k === 'cfg' ? cfg : (prev[k] ?? null) },
   async put(k, v) { if (k !== 'cfg') fs.writeFileSync(OUT + k + '.json', v) },
 };
-const c = await _test.collect({ VS }, process.env.FORCE === '1');
+const c = await _test.collect({ VS }, process.env.FORCE === '1' || !prev.state);
+c.ST._collecte.version = DATA_VERSION; fs.writeFileSync(OUT + 'state.json', JSON.stringify(c.ST));
 for (const [k, s] of Object.entries(c.ST)) if (!k.startsWith('_')) console.log(`${k.padEnd(10)} ${s.statut ?? '-'} ${s.n ?? ''} ${s.message || ''}`);
 console.log('Sinistres en mémoire :', Object.keys(c.EV).length);
