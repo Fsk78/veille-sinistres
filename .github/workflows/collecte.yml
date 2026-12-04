@@ -1,0 +1,67 @@
+name: Collecte des sinistres
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: collecte
+  cancel-in-progress: false
+
+jobs:
+  collecte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Collecte
+        env:
+          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          FORCE: ${{ github.event_name == 'schedule' && '0' || '1' }}
+          FIRMS_KEY: ${{ secrets.FIRMS_KEY }}
+          X_BEARER: ${{ secrets.X_BEARER }}
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          X_QUERY: ${{ vars.X_QUERY }}
+          X_EVERY: ${{ vars.X_EVERY }}
+          X_MAX: ${{ vars.X_MAX }}
+          TELEGRAM_CHANNELS: ${{ vars.TELEGRAM_CHANNELS }}
+          INSTAGRAM_USER_ID: ${{ vars.INSTAGRAM_USER_ID }}
+          INSTAGRAM_ACCOUNTS: ${{ vars.INSTAGRAM_ACCOUNTS }}
+          GUST_MIN: ${{ vars.GUST_MIN }}
+        run: node collecteur/collect.mjs
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      # GitHub suspend les tâches planifiées d'un dépôt public après 60 jours sans activité
+      - name: Maintien de la planification
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt 4320000 ]; then
+            git config user.name "veille-sinistres-bot"
+            git config user.email "veille-sinistres-bot@users.noreply.github.com"
+            git commit --allow-empty -m "Maintien de la collecte planifiée"
+            git push
+          fi

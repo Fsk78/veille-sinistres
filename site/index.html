@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Veille sinistres</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css">
+<style>
+/* VOICE: salle de veille — sobre, dense, lisible d'un coup d'œil.
+   IDEA: le tableau de garde d'un CODIS : carte au centre, main courante à gauche.
+   PICTURE: la carte plein cadre ; chaque sinistre est un point coloré par type.
+   COLOUR/TYPE: encre #15171c, papier blanc, une couleur par type de sinistre. Inter Tight / Inter.
+   LAYOUT: bandeau, colonne main courante 420px, carte. Empilé sous 900px. */
+:root{--ink:#15171c;--mut:#5d6470;--line:#e3e5ea;--bg:#fff;--soft:#f4f5f7;--acc:#e4572e;--ok:#1a8a4a;--warn:#c98a00;--err:#c23a2b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;font:14px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid #1f6fd1;outline-offset:2px}
+header{background:var(--ink);color:#fff;display:flex;align-items:center;gap:14px;padding:8px 14px;flex-wrap:wrap}
+header h1{font:700 19px/1 "Inter Tight",Inter,sans-serif;margin:0;display:flex;align-items:center;gap:8px}
+.live{width:9px;height:9px;border-radius:50%;background:#3ad07a;box-shadow:0 0 0 0 #3ad07a88;animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 8px #3ad07a00}100%{box-shadow:0 0 0 0 #3ad07a00}}
+@media (prefers-reduced-motion:reduce){.live{animation:none}}
+#upd{color:#b8bdc7;font-size:12.5px}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.pill{font-size:12px;padding:3px 9px;border-radius:99px;background:#2a2e36;color:#d9dce2;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:#777}
+.pill.ok i{background:#3ad07a}.pill.err i{background:#ff6b5a}.pill.run i{background:#ffc23a}.pill.off{opacity:.55}
+.hbtn{background:#2a2e36;border:0;color:#fff;padding:7px 12px;border-radius:7px;min-height:34px}
+.hbtn:hover{background:#3a3f4a}
+main{display:grid;grid-template-columns:420px minmax(0,1fr);min-height:0}
+#panel{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;position:relative}
+#scroll{overflow:auto;flex:1;min-height:0}
+.sec{padding:12px 14px;border-bottom:1px solid var(--line)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.kpi b{display:block;font:700 22px/1.1 "Inter Tight",sans-serif}
+.kpi span{font-size:11.5px;color:var(--mut)}
+.tl{display:flex;align-items:flex-end;gap:4px;height:74px;margin-top:4px}
+.tl button{flex:1;border:0;background:none;padding:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;border-radius:3px;position:relative}
+.tl button.sel{outline:2px solid var(--ink);outline-offset:1px}
+.tl s{display:block;width:100%;min-height:0}
+.tl .base{height:2px;background:var(--line)}
+.tll{display:flex;gap:4px;font-size:10.5px;color:var(--mut);margin-top:3px}.tll span{flex:1;text-align:center;white-space:nowrap}
+.types{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 10px;font-size:12.5px;display:flex;gap:6px;align-items:center;min-height:32px}
+.chip i{width:9px;height:9px;border-radius:50%}
+.chip[aria-pressed=false]{opacity:.45;background:var(--soft)}
+.chip em{font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.f select,.f input[type=search]{width:100%;border:1px solid var(--line);border-radius:7px;padding:7px 8px;background:#fff;min-height:36px;font-size:14px}
+.f label{font-size:11.5px;color:var(--mut);display:block;margin-bottom:2px}
+.chk{display:flex;align-items:center;gap:6px;font-size:12.5px;margin-top:8px}
+.listhead{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--mut)}
+.ev{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;background:#fff;border-left:3px solid transparent;width:100%;text-align:left;border-top:0;border-right:0}
+.ev:hover{background:var(--soft)}.ev.sel{background:#eef3fb;border-left-color:#1f6fd1}
+.ev .dot{width:10px;height:10px;border-radius:50%;margin-top:4px}
+.ev .t{font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ev .m{font-size:12px;color:var(--mut);margin-top:2px}
+.ev .r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.sev{font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;white-space:nowrap}
+.s1{background:#eef0f3;color:#4a5160}.s2{background:#fff1d6;color:#8a5a00}.s3{background:#ffe1dc;color:#a02414}
+.new{font-size:10.5px;font-weight:700;color:#fff;background:var(--acc);padding:1px 5px;border-radius:4px}
+.st{font-size:11px;color:#1f6fd1;white-space:nowrap}
+.more{margin:12px 14px;width:calc(100% - 28px);border:1px solid var(--line);background:#fff;border-radius:7px;padding:9px}
+.empty{padding:28px 14px;color:var(--mut);text-align:center}
+#detail{position:absolute;inset:0;background:#fff;overflow:auto;display:none;z-index:5}
+#detail.on{display:block}
+#detail .in{padding:14px}
+#detail h2{font:700 19px/1.25 "Inter Tight",sans-serif;margin:10px 0 6px}
+.back{border:0;background:none;color:#1f6fd1;padding:6px 0;min-height:36px}
+.kv{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 10px;font-size:13px;margin:10px 0}
+.kv dt{color:var(--mut)}.kv dd{margin:0;overflow-wrap:anywhere}
+.arts{list-style:none;padding:0;margin:6px 0}
+.arts li{padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+.arts a{color:#1f4fa0}
+.arts small{color:var(--mut);display:block}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.btn{border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 11px;min-height:36px;text-decoration:none;color:var(--ink);font-size:13px;display:inline-flex;align-items:center}
+.btn.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+.prosp{background:var(--soft);border-radius:9px;padding:10px;margin-top:10px}
+.prosp textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:7px;padding:7px;font-size:14px}
+.prosp select{border:1px solid var(--line);border-radius:7px;padding:6px;min-height:36px;font-size:14px}
+.note{font-size:12px;color:var(--mut);margin-top:8px}
+#catnat table{width:100%;border-collapse:collapse;font-size:12.5px}#catnat td,#catnat th{border-top:1px solid var(--line);padding:4px;text-align:left}
+#mapwrap{position:relative;min-height:0}
+#map{position:absolute;inset:0;background:#dfe6ec}
+.zones{position:absolute;top:10px;left:54px;z-index:500;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 120px)}
+.zones button{border:0;background:#fffffff0;box-shadow:0 1px 4px #0003;border-radius:6px;padding:6px 9px;font-size:12.5px;min-height:32px}
+.zones button.sel{background:var(--ink);color:#fff}
+.mk{border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px #0006}
+.cl{background:var(--ink);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font:600 12px Inter,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px #0005}
+.legend{position:absolute;bottom:22px;left:10px;z-index:500;background:#fffffff0;border-radius:8px;padding:7px 10px;font-size:11.5px;box-shadow:0 1px 4px #0003;display:grid;gap:2px}
+.legend span{display:flex;align-items:center;gap:6px}.legend i{width:9px;height:9px;border-radius:50%}
+dialog{border:0;border-radius:12px;padding:0;max-width:640px;width:calc(100% - 24px);box-shadow:0 20px 60px #0005}
+dialog::backdrop{background:#0006}
+dialog form{padding:18px}
+dialog h3{font:700 18px "Inter Tight",sans-serif;margin:0 0 10px}
+dialog .f{margin-bottom:10px}
+dialog .f input,dialog .f select{width:100%;border:1px solid var(--line);border-radius:7px;padding:8px;font-size:14px;min-height:38px}
+dialog p{font-size:12.5px;color:var(--mut);margin:4px 0 12px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 14px;border-radius:8px;font-size:13px;z-index:9999;display:none}
+@media(max-width:900px){body{overflow:auto;height:auto}main{grid-template-columns:1fr}#mapwrap{height:55vh;order:-1}#panel{border-right:0}#scroll{overflow:visible}.pills{margin-left:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="live" aria-hidden="true"></span>Veille sinistres</h1>
+  <span id="upd">Chargement…</span>
+  <div class="pills" id="pills"></div>
+  <button class="hbtn" id="bRefresh" title="Relire les dernières données collectées">Rafraîchir</button>
+  <button class="hbtn" id="bExport" title="Exporter la liste filtrée en CSV">Export CSV</button>
+</header>
+<main>
+  <section id="panel" aria-label="Main courante">
+    <div id="scroll">
+      <div class="sec">
+        <div class="kpis">
+          <div class="kpi"><b id="kTot">0</b><span>sinistres affichés</span></div>
+          <div class="kpi"><b id="kNew">0</b><span>nouveaux</span></div>
+          <div class="kpi"><b id="kSev">0</b><span>graves</span></div>
+          <div class="kpi"><b id="kTodo">0</b><span>à contacter</span></div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="listhead"><span>10 derniers jours (cliquer un jour pour filtrer)</span><button class="back" id="bAllDays" hidden>Tous les jours</button></div>
+        <div class="tl" id="tl"></div><div class="tll" id="tll"></div>
+      </div>
+      <div class="sec f">
+        <div class="types" id="types"></div>
+        <div class="row2">
+          <div><label for="fDays">Période</label><select id="fDays"><option value="1">24 h</option><option value="2">48 h</option><option value="3">3 jours</option><option value="7">7 jours</option><option value="10" selected>10 jours</option></select></div>
+          <div><label for="fSev">Gravité min.</label><select id="fSev"><option value="1">Toutes</option><option value="2">Moyenne et +</option><option value="3">Grave</option></select></div>
+          <div><label for="fDep">Département</label><select id="fDep"><option value="">Tous</option></select></div>
+          <div><label for="fStatus">Suivi</label><select id="fStatus"><option value="all">Tous</option><option value="none">Non traités</option><option value="todo">À contacter</option><option value="done">Contactés</option><option value="out">Écartés</option></select></div>
+          <div><label for="fSrc">Source</label><select id="fSrc"><option value="">Toutes</option></select></div>
+          <div><label for="fSort">Tri</label><select id="fSort"><option value="t">Plus récents</option><option value="sev">Plus graves</option><option value="dep">Département</option><option value="type">Type</option></select></div>
+        </div>
+        <div style="margin-top:8px"><label for="fQ">Recherche (commune, mot-clé)</label><input type="search" id="fQ" placeholder="ex. entrepôt, Sarcelles, 93…"></div>
+        <label class="chk"><input type="checkbox" id="fView" checked> Liste limitée à la zone visible sur la carte</label>
+        <label class="chk"><input type="checkbox" id="fUnloc"> Inclure les articles sans position précise</label>
+        <label class="chk"><input type="checkbox" id="fIndus"> Afficher les points chauds industriels récurrents</label>
+      </div>
+      <div class="sec listhead"><span id="lCount"></span></div>
+      <div id="list" role="list"></div>
+    </div>
+    <div id="detail" aria-live="polite"></div>
+  </section>
+  <section id="mapwrap" aria-label="Carte">
+    <div id="map"></div>
+    <div class="zones" id="zones"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+</main>
+
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+<script>
+{
+//#pure — fonctions sans effet de bord, testées par test_pure.js
+const DEPS={'01':'Ain','02':'Aisne','03':'Allier','04':'Alpes-de-Haute-Provence','05':'Hautes-Alpes','06':'Alpes-Maritimes','07':'Ardèche','08':'Ardennes','09':'Ariège','10':'Aube','11':'Aude','12':'Aveyron','13':'Bouches-du-Rhône','14':'Calvados','15':'Cantal','16':'Charente','17':'Charente-Maritime','18':'Cher','19':'Corrèze','2A':'Corse-du-Sud','2B':'Haute-Corse','21':"Côte-d'Or",'22':"Côtes-d'Armor",'23':'Creuse','24':'Dordogne','25':'Doubs','26':'Drôme','27':'Eure','28':'Eure-et-Loir','29':'Finistère','30':'Gard','31':'Haute-Garonne','32':'Gers','33':'Gironde','34':'Hérault','35':'Ille-et-Vilaine','36':'Indre','37':'Indre-et-Loire','38':'Isère','39':'Jura','40':'Landes','41':'Loir-et-Cher','42':'Loire','43':'Haute-Loire','44':'Loire-Atlantique','45':'Loiret','46':'Lot','47':'Lot-et-Garonne','48':'Lozère','49':'Maine-et-Loire','50':'Manche','51':'Marne','52':'Haute-Marne','53':'Mayenne','54':'Meurthe-et-Moselle','55':'Meuse','56':'Morbihan','57':'Moselle','58':'Nièvre','59':'Nord','60':'Oise','61':'Orne','62':'Pas-de-Calais','63':'Puy-de-Dôme','64':'Pyrénées-Atlantiques','65':'Hautes-Pyrénées','66':'Pyrénées-Orientales','67':'Bas-Rhin','68':'Haut-Rhin','69':'Rhône','70':'Haute-Saône','71':'Saône-et-Loire','72':'Sarthe','73':'Savoie','74':'Haute-Savoie','75':'Paris','76':'Seine-Maritime','77':'Seine-et-Marne','78':'Yvelines','79':'Deux-Sèvres','80':'Somme','81':'Tarn','82':'Tarn-et-Garonne','83':'Var','84':'Vaucluse','85':'Vendée','86':'Vienne','87':'Haute-Vienne','88':'Vosges','89':'Yonne','90':'Territoire de Belfort','91':'Essonne','92':'Hauts-de-Seine','93':'Seine-Saint-Denis','94':'Val-de-Marne','95':"Val-d'Oise",'971':'Guadeloupe','972':'Martinique','973':'Guyane','974':'La Réunion','976':'Mayotte'};
+const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[’`]/g,"'").replace(/[-\s]+/g,' ').trim();
+const DEPN=Object.fromEntries(Object.entries(DEPS).map(([c,n])=>[norm(n),c]));DEPN['reunion']='974';
+const TYPES={incendie:{l:'Incendie',c:'#e4572e'},inondation:{l:'Inondation / crue',c:'#1f6fd1'},tempete:{l:'Tempête / vent',c:'#7a4fc9'},grele:{l:'Grêle',c:'#0f9fae'},catnat:{l:'CATNAT',c:'#8a5a2b'},bris:{l:'Bris de machine',c:'#d99a00'},autre:{l:'Explosion, effondrement, dégât des eaux',c:'#4a5563'}};
+const RX=[
+  ['catnat',/catastrophe naturelle|\bcat ?nat\b/],
+  ['grele',/\bgrele|\bgrelons?\b/],
+  ['tempete',/\btempete|\brafales?\b|\bcyclone|\btornade|\bouragan|vents? violents?|coup de vent|toitures? arrachee|arbres? (?:tombes?|arraches?|deracines?)/],
+  ['inondation',/\binond|\bcrues?\b|coulees? de boue|\bsubmersion|\bdeborde|montee des eaux/],
+  ['bris',/bris de machine|\bavarie|court circuit|\bsurtension|\btransformateur|panne (?:geante|generale|electrique)/],
+  ['incendie',/\bincendi|\bfeux?\b|\bflammes\b|\bembrase|\bcalcine|\bravage par le feu/],
+  ['autre',/\bexplos|\beffondr|\becroul|degats? des eaux|fuite de gaz|rupture de canalisation/],
+];
+const NOISE=/feux? verts?|feux? d'artifice|cessez le feu|coup de feu|armes? a feu|feux? rouges?|feux? tricolores?|feux? de signalisation|feux? de camp|sous le feu des|feu sacre|feux? de la rampe|\bguerre\b|ukraine|\bgaza\b|israel|russie|liban|syrie|soudan|etats unis|californie|australie|canada|bresil|espagne|italie|portugal|allemagne|belgique|suisse|royaume uni|angleterre|\bgrece\b|turquie|maroc|algerie|tunisie|\bchine\b|\binde\b|japon|indonesie|philippines|mexique/;
+function classify(text){const t=norm(text);if(NOISE.test(t))return null;for(const [k,r] of RX)if(r.test(t))return k;return null}
+function severity(text){const t=norm(text);
+  if(/\bmorts?\b|\bdeces\b|\bdecede|\btue[es]?\b|\bvictimes?\b|entierement|\bravage|\bdetruit|dizaines? de|centaines? de|\bevacu|\breloge|sans abri|inhabitable|\beffondr|vigilance rouge|alerte rouge/.test(t))return 3;
+  if(/\bblesse|\bdegats\b|\bendommag|\bimportant|\bviolent|\bsinistr|vigilance orange|\bintoxiqu|\bgros incendie|\bspectaculaire/.test(t))return 2;return 1}
+const JOIN=new Set(['sur','sous','les','lès','le','la','de','du','des','en','et','aux','au','lez','l','d']);
+const STOP=new Set(['incendie','incendies','feu','feux','pompiers','pompier','sapeurs','inondation','inondations','tempete','grele','video','videos','photos','direct','info','infos','faits divers','drame','alerte','france','un','une','le','la','les','l','des','ce','cette','mis','urgent','exclusif','meteo','orages','orage','crues','crue','vigilance','ville','commune','quartier','centre','rue','avenue','boulevard','place','route','nord','sud','est','ouest','janvier','fevrier','mars','avril','mai','juin','juillet','aout','septembre','octobre','novembre','decembre','lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche','noel','ile de france']);
+const CAP=/^(?:[A-ZÀ-ÖØ-Þ]|[dlDL]['’][A-ZÀ-ÖØ-Þ])/;
+function grab(s){const out=[];
+  for(const w0 of s.split(/\s+/)){if(out.length&&/^[«"(\[]/.test(w0))break;
+    const stop=/[,.:;!?»"…)\]]$/.test(w0);const w=w0.replace(/^[«"(]+/,'').replace(/[,.:;!?»"…()\[\]]+$/,'');
+    if(!w)break;const lw=w.toLowerCase().replace(/['’]$/,'');
+    if(!(CAP.test(w)||(out.length&&JOIN.has(lw))))break;
+    out.push(w);if(stop||out.length>=5)break}
+  while(out.length&&JOIN.has(out.at(-1).toLowerCase().replace(/['’]$/,'')))out.pop();
+  return out}
+// Lieux candidats d'un titre, dans l'ordre d'essai. kind: c = commune, d = département seul, x = l'un ou l'autre
+function placeCandidates(title){
+  const s=String(title).replace(/^\s*\[[^\]]*\]\s*/,'');const out=[];const deps=[];
+  const push=(words,kind,prefix)=>{for(let n=words.length;n>=1;n--){let name=words.slice(0,n).join(' ');if(prefix)name=prefix+' '+name;const k=norm(name);if(!STOP.has(k)&&k.length>1)out.push({name,kind})}};
+  const pre=s.match(/^([A-ZÀ-ÖØ-Þ][^:.!?]{1,45}?)\s*[.:]\s/);if(pre)push(grab(pre[1]),'x');
+  for(const m of s.matchAll(/\(([^)]{1,40})\)/g)){const v=m[1].trim();if(/^(?:\d{2,3}|2[AB])$/.test(v)){if(DEPS[v])deps.push(v)}else push(grab(v),'x')}
+  for(const m of s.matchAll(/(?:^|[\s(«"])(à|au|aux|près de|près d['’]|à proximité de|vers|sur la commune de|commune de|ville de)\s*(?=[A-ZÀ-ÖØ-Þ])/g)){
+    const w=grab(s.slice(m.index+m[0].length));const p=m[1];
+    if(p==='au')push(w,'c','Le');if(p==='aux')push(w,'c','Les');push(w,'c')}
+  for(const m of s.matchAll(/(?:^|\s)(dans l['’]|dans les|dans le|dans la|en)\s*(?=[A-ZÀ-ÖØ-Þ])/g))push(grab(s.slice(m.index+m[0].length)),'d');
+  const seen=new Set();const cands=[];
+  for(const c of out){const k=norm(c.name);
+    if(c.kind!=='c'&&DEPN[k]&&k!=='paris'){deps.push(DEPN[k]);continue}
+    if(c.kind==='d'||seen.has(k))continue;seen.add(k);cands.push(c.name)}
+  return {cands:cands.slice(0,5),deps:[...new Set(deps)]}}
+function parseCSV(t){const L=String(t).trim().split(/\r?\n/);if(!/^latitude,/.test(L[0]||''))return null;const h=L[0].split(',');return L.slice(1).filter(Boolean).map(l=>{const v=l.split(',');const o={};h.forEach((k,i)=>o[k]=v[i]);return o})}
+// Regroupe les pixels satellite en foyers (maille ~2 km par jour) ; une maille vue 5 jours ou plus = site industriel probable
+function clusterFirms(rows){const cells={},days={};
+  for(const r of rows){const la=+r.latitude,lo=+r.longitude,f=+r.frp||0;if(!isFinite(la)||!isFinite(lo))continue;
+    const ck=Math.round(la/0.02)+'_'+Math.round(lo/0.02);(days[ck]??=new Set()).add(r.acq_date);
+    const k=r.acq_date+'|'+ck;const c=cells[k]??={ck,date:r.acq_date,lat:la,lon:lo,n:0,frp:0,max:-1,time:'0000'};
+    c.n++;c.frp+=f;if(f>c.max){c.max=f;c.lat=la;c.lon=lo}const tm=String(r.acq_time||'').padStart(4,'0');if(tm>c.time)c.time=tm}
+  // fusionne les mailles voisines du même jour (un foyer coupé par la grille)
+  const kept=[];for(const c of Object.values(cells).sort((a,b)=>b.max-a.max)){
+    const k=kept.find(o=>o.date===c.date&&Math.abs(o.lat-c.lat)<0.03&&Math.abs(o.lon-c.lon)<0.03);
+    if(k){k.n+=c.n;k.frp+=c.frp;if(c.time>k.time)k.time=c.time;k.indus=k.indus||days[c.ck].size>=5}else kept.push({...c,indus:days[c.ck].size>=5})}
+  return kept}
+const firmsSev=max=>max>30?3:max>=8?2:1;
+const gustSev=g=>g>=130?3:g>=110?2:1;
+//#endpure
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
+const LS={get(k,d){try{const v=localStorage.getItem('vs.'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('vs.'+k,JSON.stringify(v))}catch(e){console.warn('Stockage local plein ou indisponible',e)}}};
+const pad=n=>String(n).padStart(2,'0');
+const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const DAY=864e5;
+const toast=m=>{const e=$('#toast');e.textContent=m;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3500)};
+const rtf=new Intl.RelativeTimeFormat('fr',{numeric:'auto'});
+const ago=t=>{const m=(t-Date.now())/6e4;if(m>-60)return rtf.format(Math.round(m),'minute');if(m>-1440)return rtf.format(Math.round(m/60),'hour');return rtf.format(Math.round(m/1440),'day')};
+const fmt=t=>new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+
+let EV={};                        // id -> événement (publié par la collecte GitHub)
+let ST=LS.get('status',{});      // id -> {s, note, ev} : suivi prospection, gardé dans ce navigateur
+const lastVisit=LS.get('lastVisit',Infinity);LS.set('lastVisit',Date.now()); // première ouverture : rien n'est « nouveau »
+const SRC={firms:{l:'Satellite NASA'},presse:{l:'Presse'},vigicrues:{l:'Vigicrues'},meteo:{l:'Météo (modèle)'},x:{l:'X'},telegram:{l:'Telegram'},instagram:{l:'Instagram'}};
+let STATE={};
+async function getJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+let busy=false;
+async function tick(){if(busy)return;busy=true;
+  try{const [ev,st]=await Promise.all([getJSON('data/events.json?t='+Date.now()),getJSON('data/state.json?t='+Date.now()).catch(()=>({}))]);
+    EV=ev||{};STATE=st||{};
+    for(const [id,s] of Object.entries(ST))if(s.ev&&!EV[id])EV[id]=s.ev; // sinistres suivis conservés au-delà des 10 jours
+    const t=STATE._collecte?.at;$('#upd').textContent=t?'Dernière collecte '+ago(t)+' · relecture toutes les 5 min':'Première collecte en cours';
+  }catch(e){$('#upd').textContent='Données pas encore disponibles ('+e.message+'), nouvel essai dans 5 min'}
+  finally{busy=false;pills();render()}}
+function pills(){$('#pills').innerHTML=Object.entries(SRC).map(([k,s])=>{const x=STATE[k]||{};const cls=x.statut==='ok'?'ok':x.statut==='erreur'?'err':'off';return `<span class="pill ${cls}" title="${esc((x.message||'')+(x.at?' — '+fmt(x.at):''))}"><i></i>${esc(s.l)}${x.statut==='ok'?' · '+(x.n??0):x.statut==='erreur'?' · erreur':' · inactif'}</span>`}).join('')}
+
+// ---------- filtres et rendu ----------
+const F={types:new Set(Object.keys(TYPES)),days:10,day:null,sev:1,status:'all',dep:'',src:'',q:'',view:true,unloc:false,indus:false,sort:'t'};
+const SRCL={firms:'Satellite NASA',presse:'Presse',vigicrues:'Vigicrues',meteo:'Météo (modèle)',x:'X',telegram:'Telegram',instagram:'Instagram'};
+function base(e,skip){const now=Date.now();
+  if(skip.day){}else if(F.day){if(ymd(e.t)!==F.day)return false}else if(e.t<now-F.days*DAY)return false;
+  if(!skip.type&&!F.types.has(e.type))return false;
+  if(e.sev<F.sev)return false;
+  if(F.dep&&e.dep!==F.dep)return false;
+  if(F.src&&e.src!==F.src)return false;
+  if(e.indus&&!F.indus)return false;
+  if(e.lat==null&&!F.unloc)return false;
+  const st=ST[e.id]?.s;if(F.status==='none'?st:F.status!=='all'&&st!==F.status)return false;
+  if(F.q){const q=norm(F.q);if(!norm(e.title+' '+(e.place||'')+' '+(e.dep||'')+' '+(DEPS[e.dep]||'')+' '+(e.items||[]).map(i=>i.source).join(' ')).includes(q))return false}
+  return true}
+const inView=e=>!F.view||e.lat==null||map.getBounds().contains([e.lat,e.lon]);
+let sel=null,shown=200;
+function render(){
+  const all=Object.values(EV);
+  const flt=all.filter(e=>base(e,{}));
+  drawMap(flt);
+  const vis=flt.filter(inView);
+  const cmp={t:(a,b)=>b.t-a.t,sev:(a,b)=>b.sev-a.sev||b.t-a.t,dep:(a,b)=>(a.dep||'zz').localeCompare(b.dep||'zz')||b.t-a.t,type:(a,b)=>a.type.localeCompare(b.type)||b.t-a.t}[F.sort];
+  vis.sort(cmp);
+  $('#kTot').textContent=vis.length;$('#kNew').textContent=vis.filter(e=>e.first>lastVisit).length;
+  $('#kSev').textContent=vis.filter(e=>e.sev===3).length;$('#kTodo').textContent=all.filter(e=>ST[e.id]?.s==='todo').length;
+  $('#lCount').textContent=vis.length?`${Math.min(shown,vis.length)} sur ${vis.length} sinistres`:'';
+  $('#list').innerHTML=vis.length?vis.slice(0,shown).map(e=>{const st=ST[e.id]?.s;const nart=(e.items||[]).length;
+    return `<button class="ev${sel===e.id?' sel':''}" role="listitem" data-id="${esc(e.id)}"><span class="dot" style="background:${TYPES[e.type].c}"></span><span><span class="t">${esc(e.title)}</span><span class="m">${esc(e.place||'Lieu non identifié')}${e.dep?' ('+esc(e.dep)+')':''} · ${esc(ago(e.t))} · ${esc(SRCL[e.src])}${e.src==='presse'&&nart>1?' · '+nart+' articles':''}</span></span><span class="r"><span class="sev s${e.sev}">${['','Faible','Moyen','Grave'][e.sev]}</span>${e.first>lastVisit?'<span class="new">NOUVEAU</span>':''}${st?`<span class="st">${{todo:'À contacter',done:'Contacté',out:'Écarté'}[st]}</span>`:''}</span></button>`}).join('')+(vis.length>shown?'<button class="more" id="bMore">Afficher 200 de plus</button>':'')
+    :`<div class="empty">${all.length?'Aucun sinistre ne correspond aux filtres ou à la zone visible.':'En attente des premières données…'}</div>`;
+  // compteurs par type (sans le filtre type) et frise 10 jours (sans le filtre jour)
+  const byType={};all.filter(e=>base(e,{type:1})&&inView(e)).forEach(e=>byType[e.type]=(byType[e.type]||0)+1);
+  $('#types').innerHTML=Object.entries(TYPES).map(([k,v])=>`<button class="chip" data-type="${k}" aria-pressed="${F.types.has(k)}"><i style="background:${v.c}"></i>${v.l}<em>${byType[k]||0}</em></button>`).join('');
+  const days=[...Array(10)].map((_,i)=>ymd(Date.now()-(9-i)*DAY));const per={};days.forEach(d=>per[d]={});
+  all.filter(e=>base(e,{day:1})&&e.t>=Date.now()-10*DAY&&inView(e)).forEach(e=>{const d=ymd(e.t);if(per[d])per[d][e.type]=(per[d][e.type]||0)+1});
+  const mx=Math.max(1,...days.map(d=>Object.values(per[d]).reduce((a,b)=>a+b,0)));
+  $('#tl').innerHTML=days.map(d=>{const tot=Object.values(per[d]).reduce((a,b)=>a+b,0);return `<button data-day="${d}" class="${F.day===d?'sel':''}" title="${d} : ${tot} sinistre(s)" aria-label="${d}, ${tot} sinistres">${Object.keys(TYPES).filter(k=>per[d][k]).map(k=>`<s style="height:${per[d][k]/mx*66}px;background:${TYPES[k].c}"></s>`).join('')}<s class="base"></s></button>`}).join('');
+  $('#tll').innerHTML=days.map((d,i)=>`<span>${i===9?'auj.':d.slice(8)+'/'+d.slice(5,7)}</span>`).join('');
+  $('#bAllDays').hidden=!F.day;
+  if(sel)showDetail(sel,true)}
+
+// ---------- carte ----------
+const map=L.map('map',{zoomControl:true,preferCanvas:true}).fitBounds([[41.3,-5.2],[51.1,9.6]]);
+const ign=l=>`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${l}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${l.startsWith('ORTHO')?'image/jpeg':'image/png'}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`;
+const attrIGN='© <a href="https://www.ign.fr/">IGN</a> Géoplateforme';
+const layers={'Plan IGN':L.tileLayer(ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2'),{maxZoom:19,attribution:attrIGN}),'Photos aériennes IGN':L.tileLayer(ign('ORTHOIMAGERY.ORTHOPHOTOS'),{maxZoom:19,attribution:attrIGN}),'Carte CARTO':L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'})};
+layers['Plan IGN'].addTo(map);L.control.layers(layers,null,{position:'topright'}).addTo(map);
+const cluster=L.markerClusterGroup({maxClusterRadius:40,showCoverageOnHover:false,iconCreateFunction:c=>{const n=c.getChildCount();const s=n<10?30:n<100?36:44;return L.divIcon({html:`<div class="cl" style="width:${s}px;height:${s}px">${n}</div>`,className:'',iconSize:[s,s]})}}).addTo(map);
+const icons={};const icon=(t,s)=>icons[t+s]??=L.divIcon({className:'',html:`<div class="mk" style="width:${8+s*4}px;height:${8+s*4}px;background:${TYPES[t].c}"></div>`,iconSize:[8+s*4,8+s*4]});
+const markers={};let mapKey='';
+function drawMap(list){const pts=list.filter(e=>e.lat!=null);const key=pts.map(e=>e.id+e.sev).join();if(key===mapKey)return;mapKey=key;
+  cluster.clearLayers();for(const k in markers)delete markers[k];
+  cluster.addLayers(pts.map(e=>{const m=L.marker([e.lat,e.lon],{icon:icon(e.type,e.sev),title:e.title});m.on('click',()=>select(e.id,false));markers[e.id]=m;return m}))}
+const ZONES=[['France',[[41.3,-5.2],[51.1,9.6]]],['Île-de-France',[[48.12,1.44],[49.24,3.56]]],['Corse',[[41.33,8.53],[43.03,9.57]]],['Guadeloupe',[[15.83,-61.81],[16.52,-61.0]]],['Martinique',[[14.38,-61.24],[14.88,-60.8]]],['Guyane',[[2.1,-54.6],[5.8,-51.6]]],['La Réunion',[[-21.4,55.2],[-20.85,55.85]]],['Mayotte',[[-13.0,45.0],[-12.6,45.32]]]];
+$('#zones').innerHTML=ZONES.map(([n],i)=>`<button data-z="${i}" class="${i?'':'sel'}">${n}</button>`).join('');
+$('#legend').innerHTML=Object.values(TYPES).map(v=>`<span><i style="background:${v.c}"></i>${v.l}</span>`).join('');
+let mvT,holdUntil=0;map.on('moveend',()=>{if(Date.now()<holdUntil)return;clearTimeout(mvT);mvT=setTimeout(render,150)});
+
+// ---------- détail et prospection ----------
+function select(id,fromList){sel=id;const e=EV[id];if(!e)return;
+  if(fromList&&e.lat!=null){holdUntil=Date.now()+2500;map.flyTo([e.lat,e.lon],Math.max(map.getZoom(),13),{duration:.6});setTimeout(()=>{const m=markers[id];if(m)cluster.zoomToShowLayer(m,()=>{})},700)}
+  showDetail(id);document.querySelectorAll('.ev').forEach(b=>b.classList.toggle('sel',b.dataset.id===id))}
+function showDetail(id,refresh){const e=EV[id];const d=$('#detail');if(!e){d.classList.remove('on');return}
+  if(refresh&&d.dataset.id===id)return;d.dataset.id=id;const st=ST[id]||{};
+  const gp=e.lat!=null?`https://www.geoportail.gouv.fr/carte?c=${e.lon.toFixed(5)},${e.lat.toFixed(5)}&z=17&l0=ORTHOIMAGERY.ORTHOPHOTOS::GEOPORTAIL:OGC:WMTS(1)&permalink=yes`:'';
+  const gm=e.lat!=null?`https://www.google.com/maps?q=${e.lat.toFixed(5)},${e.lon.toFixed(5)}`:'';
+  d.innerHTML=`<div class="in"><button class="back" id="bBack">← Retour à la liste</button>
+  <div><span class="sev s${e.sev}">${['','Faible','Moyen','Grave'][e.sev]}</span> <span class="sev" style="background:${TYPES[e.type].c};color:#fff">${TYPES[e.type].l}</span></div>
+  <h2>${esc(e.title)}</h2>
+  <dl class="kv"><dt>Lieu</dt><dd>${esc(e.place||'Non identifié')}${e.dep?' — '+esc(DEPS[e.dep]||e.dep)+' ('+esc(e.dep)+')':''}</dd>
+  ${e.insee?`<dt>Code INSEE</dt><dd>${esc(e.insee)}</dd>`:''}
+  <dt>Date</dt><dd>${esc(fmt(e.t))} (${esc(ago(e.t))})</dd><dt>Source</dt><dd>${esc(SRCL[e.src])}</dd>
+  ${e.lat!=null?`<dt>Position</dt><dd>${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}${['presse','x','telegram','instagram'].includes(e.src)?' (centre de la commune)':''}</dd>`:''}
+  ${e.extra?`<dt>Détail</dt><dd>${esc(e.extra)}</dd>`:''}</dl>
+  <div class="btns">${gp?`<a class="btn" href="${gp}" target="_blank" rel="noopener">Photo aérienne (Géoportail)</a><a class="btn" href="${gm}" target="_blank" rel="noopener">Google Maps</a>`:''}${e.insee?'<button class="btn" id="bCat">Historique CATNAT de la commune</button>':''}<button class="btn" id="bCopy">Copier la fiche</button></div>
+  <div id="catnat"></div>
+  <strong>Sources (${(e.items||[]).length})</strong><ul class="arts">${(e.items||[]).slice().sort((a,b)=>b.t-a.t).map(i=>`<li>${safeUrl(i.url)?`<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>`:esc(i.title)}<small>${esc(i.source)} · ${esc(fmt(i.t))}</small></li>`).join('')}</ul>
+  <div class="prosp"><label for="pSt"><strong>Suivi prospection</strong></label><br><select id="pSt"><option value="">Non traité</option><option value="todo">À contacter</option><option value="done">Contacté</option><option value="out">Écarté</option></select>
+  <textarea id="pNote" placeholder="Notes : sinistré, assureur, contact, suite donnée…" aria-label="Notes de prospection">${esc(st.note||'')}</textarea>
+  <div class="note">Enregistré dans ce navigateur. Les sinistres suivis sont conservés 60 jours.</div></div></div>`;
+  $('#pSt').value=st.s||'';d.classList.add('on');d.scrollTop=0}
+function setStatus(){const id=$('#detail').dataset.id;const s=$('#pSt').value,note=$('#pNote').value.trim();
+  if(s||note)ST[id]={s,note,ev:EV[id]};else delete ST[id];LS.set('status',ST);render()}
+async function catnat(insee){const box=$('#catnat');box.textContent='Chargement Géorisques…';
+  try{const j=await getJSON('https://georisques.gouv.fr/api/v1/gaspar/catnat?page=1&page_size=15&code_insee='+encodeURIComponent(insee));const rows=(j.data||[]).sort((a,b)=>String(b.date_publication_arrete).split('/').reverse().join('').localeCompare(String(a.date_publication_arrete).split('/').reverse().join('')));
+    box.innerHTML=rows.length?`<table><thead><tr><th>Risque</th><th>Événement</th><th>Arrêté publié</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.libelle_risque_jo||r.lib_risque_jo||'')}</td><td>${esc(r.date_debut_evt||'')}${r.date_fin_evt&&r.date_fin_evt!==r.date_debut_evt?' → '+esc(r.date_fin_evt):''}</td><td>${esc(r.date_publication_arrete||'')}</td></tr>`).join('')}</tbody></table><div class="note">${esc(j.results??rows.length)} arrêté(s) au total — source Géorisques.</div>`:'Aucun arrêté CATNAT pour cette commune.'}
+  catch(err){box.textContent='Géorisques indisponible : '+err.message}}
+function fiche(e){return [`${TYPES[e.type].l} — ${['','faible','moyen','grave'][e.sev]}`,e.title,`Lieu : ${e.place||'?'}${e.dep?' ('+e.dep+')':''}${e.insee?' — INSEE '+e.insee:''}`,`Date : ${fmt(e.t)}`,e.lat!=null?`Position : ${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}`:'',...(e.items||[]).map(i=>`- ${i.source} : ${i.title} ${i.url}`),ST[e.id]?.note?'Notes : '+ST[e.id].note:''].filter(Boolean).join('\n')}
+
+// ---------- export ----------
+function exportCSV(){const vis=Object.values(EV).filter(e=>base(e,{})&&inView(e)).sort((a,b)=>b.t-a.t);
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const rows=[['Date','Type','Gravité','Commune','INSEE','Département','Titre','Source','Nb sources','Lien','Latitude','Longitude','Suivi','Notes'],...vis.map(e=>[fmt(e.t),TYPES[e.type].l,e.sev,e.place,e.insee,e.dep,e.title,SRCL[e.src],(e.items||[]).length,e.items?.[0]?.url,e.lat?.toFixed(5),e.lon?.toFixed(5),{todo:'À contacter',done:'Contacté',out:'Écarté'}[ST[e.id]?.s]||'',ST[e.id]?.note])];
+  const blob=new Blob(['﻿'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='veille-sinistres-'+ymd(Date.now())+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast(vis.length+' ligne(s) exportée(s)')}
+
+// ---------- événements ----------
+$('#fDep').innerHTML+=Object.entries(DEPS).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([c,n])=>`<option value="${c}">${c} — ${esc(n)}</option>`).join('');
+$('#fSrc').innerHTML+=Object.entries(SRCL).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+const bind=(id,k,f=v=>v)=>$(id).addEventListener('input',e=>{F[k]=f(e.target.type==='checkbox'?e.target.checked:e.target.value);shown=200;render()});
+bind('#fDays','days',Number);bind('#fSev','sev',Number);bind('#fDep','dep');bind('#fStatus','status');bind('#fSrc','src');bind('#fSort','sort');bind('#fView','view');bind('#fUnloc','unloc');bind('#fIndus','indus');
+let qT;$('#fQ').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{F.q=e.target.value.trim();shown=200;render()},200)});
+$('#types').addEventListener('click',e=>{const b=e.target.closest('[data-type]');if(!b)return;const t=b.dataset.type;
+  if(e.altKey||e.ctrlKey||e.metaKey){F.types=new Set([t])}else F.types.has(t)?F.types.delete(t):F.types.add(t);render()});
+$('#tl').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(!b)return;F.day=F.day===b.dataset.day?null:b.dataset.day;render()});
+$('#bAllDays').onclick=()=>{F.day=null;render()};
+$('#list').addEventListener('click',e=>{if(e.target.id==='bMore'){shown+=200;render();return}const b=e.target.closest('[data-id]');if(b)select(b.dataset.id,true)});
+$('#zones').addEventListener('click',e=>{const b=e.target.closest('[data-z]');if(!b)return;document.querySelectorAll('#zones button').forEach(x=>x.classList.toggle('sel',x===b));holdUntil=0;map.fitBounds(ZONES[+b.dataset.z][1])});
+$('#detail').addEventListener('click',e=>{const id=$('#detail').dataset.id;
+  if(e.target.id==='bBack'){$('#detail').classList.remove('on');sel=null;render()}
+  if(e.target.id==='bCat')catnat(EV[id].insee);
+  if(e.target.id==='bCopy')navigator.clipboard.writeText(fiche(EV[id])).then(()=>toast('Fiche copiée'),()=>toast('Copie refusée par le navigateur'))});
+$('#detail').addEventListener('change',e=>{if(e.target.id==='pSt')setStatus()});
+let nT;$('#detail').addEventListener('input',e=>{if(e.target.id==='pNote'){clearTimeout(nT);nT=setTimeout(setStatus,500)}});
+$('#bRefresh').onclick=()=>tick();$('#bExport').onclick=exportCSV;
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#detail').classList.contains('on')){$('#detail').classList.remove('on');sel=null;render()}});
+
+pills();render();tick();setInterval(tick,5*60e3);
+}
+</script>
+</body>
+</html>
