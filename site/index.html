@@ -248,13 +248,17 @@ const PRO=/\b(?:entrepots?|usines?|hangars?|entreprises?|societes?|commerces?|ma
 const isPro=t=>PRO.test(norm(t));
 const proOf=e=>[e.title,...(e.items||[]).map(i=>i.title)].some(isPro); // recalculé avec la règle du jour
 // « Qui contacter » : pré-remplissage depuis les titres (l'utilisateur corrige au besoin)
-const NAMEKW=/\b(?:[Ee]ntrep[ôo]ts?|[Uu]sines?|[Ss]oci[ée]t[ée]s?|[Ee]ntreprises?|[Mm]agasins?|[Rr]estaurants?|[Bb]rasseries?|[Bb]oulangeries?|[Hh][ôo]tels?|[Cc]ampings?|[Ss]upermarch[ée]s?|[Hh]ypermarch[ée]s?|[Gg]arages?|[Cc]oncessions?|[Ii]mprimeries?|[Cc]oop[ée]ratives?|[Ss]ilos?|[Ss]cieries?|[Mm]enuiseries?|[Ee]nseignes?|[Gg]roupes?|[Cc]liniques?|[Dd]iscoth[èe]ques?|[Bb]ars?|[Pp]izzerias?|[Cc]ommerces?)\s+(?:(?:de la|de l'|du|des|de|d')\s*)?(«[^»]{2,40}»|"[^"]{2,40}"|[A-ZÉÈÀÂÎÔ0-9][\wÀ-ÿ'&.-]*(?:\s[A-ZÉÈÀÂÎÔ0-9&][\wÀ-ÿ'&.-]*){0,3})/gu;
-const guessName=(t,place)=>{for(const m of String(t||'').replace(/[’`]/g,"'").matchAll(NAMEKW)){const n=m[1].replace(/[«»"]/g,'').trim();if(!place||norm(n)!==norm(place))return n}return ''};
+const NAMEKW=/\b(?:[Ee]ntrep[ôo]ts?|[Uu]sines?|[Ss]oci[ée]t[ée]s?|[Ee]ntreprises?|[Mm]agasins?|[Rr]estaurants?|[Bb]rasseries?|[Bb]oulangeries?|[Hh][ôo]tels?|[Cc]ampings?|[Ss]upermarch[ée]s?|[Hh]ypermarch[ée]s?|[Gg]arages?|[Cc]oncessions?|[Ii]mprimeries?|[Cc]oop[ée]ratives?|[Ss]ilos?|[Ss]cieries?|[Mm]enuiseries?|[Ee]nseignes?|[Gg]roupes?|[Cc]liniques?|[Dd]iscoth[èe]ques?|[Bb]ars?|[Pp]izzerias?|[Cc]ommerces?) +(?:(?:de la|de l'|du|des|de|d') *)?(«[^»\n]{2,40}»|"[^"\n]{2,40}"|[A-ZÉÈÀÂÎÔ0-9][\wÀ-ÿ'&.-]*(?: [A-ZÉÈÀÂÎÔ0-9&][\wÀ-ÿ'&.-]*){0,3})/gu;
+const guessName=(t,place)=>{for(const m of String(t||'').replace(/[’`]/g,"'").matchAll(NAMEKW)){const n=m[1].replace(/[«»"]/g,'').replace(/[.]+$/,'').trim();if(/[A-Za-zÀ-ÿ]{2}/.test(n)&&!/^\d/.test(n)&&(!place||norm(n)!==norm(place)))return n}return ''};
 const ADR=/(?:\b\d{1,4}(?:\s?(?:bis|ter))?,?\s+)?(?:[Rr]ue|[Aa]venue|[Bb]oulevard|[Bb]d|[Pp]lace|[Aa]ll[ée]e|[Ii]mpasse|[Cc]hemin|[Rr]oute|[Qq]uai|[Cc]ours|[Ss]quare|[Pp]assage|[Cc]it[ée]|[Rr][ée]sidence|[Ff]aubourg)\s+(?:(?:de la|de l'|du|des|de|d'|l')\s*)?[A-ZÉÈÀÂÎÔ0-9][^,.;:!?()«»"]{1,40}/u;
-const guessAddr=t=>{const m=String(t||'').replace(/[’`]/g,"'").match(ADR);return m?m[0].split(/\s(?:à|au|aux|dans|en|près|après|pour|ce|cette|–|-|:)\s/)[0].trim():''};
+const guessAddr=t=>{const m=String(t||'').replace(/[’`]/g,"'").match(ADR);if(!m)return '';
+  const w=m[0].trim().split(/\s+/),k=w.findIndex(x=>/^(?:[Rr]ue|[Aa]venue|[Bb]oulevard|[Bb]d|[Pp]lace|[Aa]ll[ée]e|[Ii]mpasse|[Cc]hemin|[Rr]oute|[Qq]uai|[Cc]ours|[Ss]quare|[Pp]assage|[Cc]it[ée]|[Rr][ée]sidence|[Ff]aubourg)$/.test(x));
+  let j=k+1;while(j<w.length&&(/^[A-ZÉÈÀÂÎÔ0-9]/.test(w[j])||/^(?:de|du|des|la|le|les|d'|l'|sur|aux|et)$/.test(w[j])||/^[dl]'[A-ZÉÈÀÂÎÔ]/.test(w[j])))j++;
+  while(j>k+1&&/^(?:de|du|des|la|le|les|d'|l'|sur|aux|et)$/.test(w[j-1]))j--; // pas d'article orphelin en fin
+  return j>k+1?w.slice(0,j).join(' '):''};
 const BAIL=/\b(?:Paris Habitat|CDC Habitat|Immobili[èe]re 3F|Groupe 3F|RIVP|Elogie[- ]Siemp|Seqens|Vilogia|Logirep|Batig[èe]re|Erilia|Valophis|Logement Francilien|Unicil|Logirem|ICF Habitat|Emma[üu]s Habitat|Domaxis|Efidis|Osica|(?:[A-ZÉ][\wÀ-ÿ-]+ ){1,3}Habitat|Habitat (?:\d{2}\b|[A-ZÉ][\wÀ-ÿ-]+)|OPH (?:de |d')?[A-ZÉ][\wÀ-ÿ-]+)/u;
 const bailleur=t=>(String(t||'').replace(/[’`]/g,"'").match(BAIL)||[''])[0];
-const whoGuess=e=>{const t=[e.title,...(e.items||[]).map(i=>i.title)].join(' \n '),bail=bailleur(t);return {name:guessName(t,e.place)||bail,adr:guessAddr(t),bail}};
+const whoGuess=e=>{const t=[e.title,...(e.items||[]).map(i=>i.title)].join(' \n | '),bail=bailleur(t);return {name:guessName(t,e.place)||bail,adr:guessAddr(t),bail}};
 const WHO_AE='https://recherche-entreprises.api.gouv.fr/search?per_page=3&q=',PLM=/^(75056|69123|13055)$/;
 const WHO_RNIC='https://tabular-api.data.gouv.fr/api/resources/3ea8e2c3-0038-464a-b17e-cd5c91f65ce2/data/?page_size=50';
 async function whoCompanies(get,name,e){let j={};

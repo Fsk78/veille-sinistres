@@ -35,7 +35,7 @@ const getJ = async u => { const r = await fetch(u, { headers: { 'User-Agent': 'v
 let nWho = 0;
 for (const e of Object.values(c.EV).sort((a, b) => b.t - a.t)) {
   if (e.src === 'firms' || nWho >= 30) continue; // 30 par passage : la file se vide en quelques collectes
-  const g = _test.whoGuess(e); if (!g.name && !g.adr) continue;
+  const g = _test.whoGuess(e); if (!g.name && !g.adr) { if (e.who) { delete e.who; nWho++ } continue } // indices retirés par une règle corrigée
   const w = e.who; if (w && w.name === g.name && w.adr === g.adr && !w.ent?.err && !w.co?.err) continue;
   e.who = await _test.whoLookup(getJ, g.name, g.adr, e); nWho++;
   await new Promise(r => setTimeout(r, 400)); // l'annuaire des entreprises limite à 7 appels par seconde
