@@ -244,8 +244,9 @@ function clusterFirms(rows){const cells={},days={};
     const k=kept.find(o=>o.date===c.date&&Math.abs(o.lat-c.lat)<0.03&&Math.abs(o.lon-c.lon)<0.03);
     if(k){k.n+=c.n;k.frp+=c.frp;if(c.time>k.time)k.time=c.time;k.indus=k.indus||days[c.ck].size>=5}else kept.push({...c,indus:days[c.ck].size>=5})}
   return kept}
-const PRO=/\b(?:entrepots?|usines?|hangars?|entreprises?|societes?|commerces?|magasins?|boutiques?|restaurants?|brasseries?|boulangeries?|pharmacies?|hotels?|campings?|supermarches?|hypermarches?|centre commercial|ateliers?|bureaux|locaux|local commercial|zone (?:industrielle|artisanale|d'activites?)|exploitation agricole|batiments? agricoles?|corps de ferme|granges?|centre equestre|haras|scieries?|menuiseries?|garage automobile|concessions?|station service|imprimeries?|cooperatives?|silos?|ecoles?|colleges?|lycees?|gymnases?|eglises?|mairies?|ehpad|cliniques?|hopitals?|hopitaux|parkings?|salle des fetes|stations? d'epuration|dechetteries?|centres? de tri)\b/;
+const PRO=/\b(?:entrepots?|usines?|hangars?|entreprises?|societes?|commerces?|magasins?|boutiques?|restaurants?|brasseries?|boulangeries?|pharmacies?|hotels?|campings?|supermarches?|hypermarches?|centre commercial|ateliers?|bureaux|locaux|local commercial|zone (?:industrielle|artisanale|d'activites?)|exploitation agricole|batiments? agricoles?|corps de ferme|granges?|centre equestre|haras|scieries?|menuiseries?|garage automobile|concessions?|station service|imprimeries?|cooperatives?|silos?|ecoles?|colleges?|lycees?|gymnases?|eglises?|mairies?|ehpad|cliniques?|parkings?|salle des fetes|stations? d'epuration|dechetteries?|centres? de tri)\b/;
 const isPro=t=>PRO.test(norm(t));
+const proOf=e=>[e.title,...(e.items||[]).map(i=>i.title)].some(isPro); // recalculé avec la règle du jour
 // « Qui contacter » : pré-remplissage depuis les titres (l'utilisateur corrige au besoin)
 const NAMEKW=/\b(?:[Ee]ntrep[ôo]ts?|[Uu]sines?|[Ss]oci[ée]t[ée]s?|[Ee]ntreprises?|[Mm]agasins?|[Rr]estaurants?|[Bb]rasseries?|[Bb]oulangeries?|[Hh][ôo]tels?|[Cc]ampings?|[Ss]upermarch[ée]s?|[Hh]ypermarch[ée]s?|[Gg]arages?|[Cc]oncessions?|[Ii]mprimeries?|[Cc]oop[ée]ratives?|[Ss]ilos?|[Ss]cieries?|[Mm]enuiseries?|[Ee]nseignes?|[Gg]roupes?|[Cc]liniques?|[Dd]iscoth[èe]ques?|[Bb]ars?|[Pp]izzerias?|[Cc]ommerces?)\s+(?:(?:de la|de l'|du|des|de|d')\s*)?(«[^»]{2,40}»|"[^"]{2,40}"|[A-ZÉÈÀÂÎÔ0-9][\wÀ-ÿ'&.-]*(?:\s[A-ZÉÈÀÂÎÔ0-9&][\wÀ-ÿ'&.-]*){0,3})/gu;
 const guessName=(t,place)=>{for(const m of String(t||'').replace(/[’`]/g,"'").matchAll(NAMEKW)){const n=m[1].replace(/[«»"]/g,'').trim();if(!place||norm(n)!==norm(place))return n}return ''};
@@ -295,7 +296,7 @@ function base(e,skip){const now=Date.now();
   if(F.dep&&e.dep!==F.dep)return false;
   if(F.src&&e.src!==F.src)return false;
   if(e.indus&&!F.indus)return false;
-  if(F.pro&&!e.pro)return false;
+  if(F.pro&&!proOf(e))return false;
   if(e.lat==null&&!F.unloc)return false;
   const st=ST[e.id]?.s;if(F.status==='none'?st:F.status!=='all'&&st!==F.status)return false;
   if(F.q){const q=norm(F.q);if(!norm(e.title+' '+(e.place||'')+' '+(e.dep||'')+' '+(DEPS[e.dep]||'')+' '+(e.items||[]).map(i=>i.source).join(' ')).includes(q))return false}
@@ -313,7 +314,7 @@ function render(){
   $('#kSev').textContent=vis.filter(e=>e.sev===3).length;$('#kTodo').textContent=all.filter(e=>ST[e.id]?.s==='todo').length;
   $('#lCount').textContent=vis.length?`${Math.min(shown,vis.length)} sur ${vis.length} sinistres`:'';
   $('#list').innerHTML=vis.length?vis.slice(0,shown).map(e=>{const st=ST[e.id]?.s;const nart=(e.items||[]).length;
-    return `<button class="ev${sel===e.id?' sel':''}${isRec(e)?' rec':''}" role="listitem" data-id="${esc(e.id)}"><span class="dot" style="background:${TYPES[e.type].c}"></span><span><span class="t">${esc(e.title)}</span><span class="m">${esc(e.place||'Lieu non identifié')}${e.dep?' ('+esc(e.dep)+')':''} · ${esc(ago(e.t))} · ${esc(SRCL[e.src])}${e.src==='presse'&&nart>1?' · '+nart+' articles':''}</span></span><span class="r"><span class="sev s${e.sev}">${['','Faible','Moyen','Grave'][e.sev]}</span>${isRec(e)?'<span class="rec24">&lt; 24 h</span>':''}${e.pro?'<span class="sev s1">PRO</span>':''}${e.first>lastVisit?'<span class="new">NOUVEAU</span>':''}${st?`<span class="st">${{todo:'À contacter',done:'Contacté',out:'Écarté'}[st]}</span>`:''}</span></button>`}).join('')+(vis.length>shown?'<button class="more" id="bMore">Afficher 200 de plus</button>':'')
+    return `<button class="ev${sel===e.id?' sel':''}${isRec(e)?' rec':''}" role="listitem" data-id="${esc(e.id)}"><span class="dot" style="background:${TYPES[e.type].c}"></span><span><span class="t">${esc(e.title)}</span><span class="m">${esc(e.place||'Lieu non identifié')}${e.dep?' ('+esc(e.dep)+')':''} · ${esc(ago(e.t))} · ${esc(SRCL[e.src])}${e.src==='presse'&&nart>1?' · '+nart+' articles':''}</span></span><span class="r"><span class="sev s${e.sev}">${['','Faible','Moyen','Grave'][e.sev]}</span>${isRec(e)?'<span class="rec24">&lt; 24 h</span>':''}${proOf(e)?'<span class="sev s1">PRO</span>':''}${e.first>lastVisit?'<span class="new">NOUVEAU</span>':''}${st?`<span class="st">${{todo:'À contacter',done:'Contacté',out:'Écarté'}[st]}</span>`:''}</span></button>`}).join('')+(vis.length>shown?'<button class="more" id="bMore">Afficher 200 de plus</button>':'')
     :`<div class="empty">${all.length?'Aucun sinistre ne correspond aux filtres ou à la zone visible.':'En attente des premières données…'}</div>`;
   // compteurs par type (sans le filtre type) et frise 10 jours (sans le filtre jour)
   const byType={};all.filter(e=>base(e,{type:1})&&inView(e)).forEach(e=>byType[e.type]=(byType[e.type]||0)+1);
@@ -392,14 +393,17 @@ async function companies(name,e){let j;
   return `<h4>Entreprises (annuaire officiel)</h4><ul class="wl">${rs.map(r=>{const loc=(r.matching_etablissements||[]).find(m=>m.commune===e.insee||m.code_postal?.startsWith(e.dep||'#'));const dir=(r.dirigeants||[]).filter(x=>!/commissaire/i.test(x.qualite||'')).slice(0,4);
     return `<li><b>${esc(r.nom_complet)}</b>${r.etat_administratif==='C'?' (cessée)':''} · SIREN ${esc(r.siren)}<br>${loc?`Établissement local : ${esc(loc.adresse)}<br>`:''}Siège : ${esc(r.siege?.adresse||'?')}${dir.length?`<br>Dirigeants : ${dir.map(x=>esc(person(x))+(x.qualite?` (${esc(x.qualite)})`:'')).join(' ; ')}`:''}
     <div class="btns">${ext('https://annuaire-entreprises.data.gouv.fr/entreprise/'+r.siren,'Fiche annuaire')}</div></li>`}).join('')}</ul>${await reach(name)}`}
-async function copros(adr,e){const b=(await getJSON('https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(adr+' '+(e.place||''))))?.features?.[0];
-  if(!b)return `<h4>Copropriété</h4><div class="note">Adresse « ${esc(adr)} » introuvable.</div>`;
+async function copros(adr,e){const plm=/^(75056|69123|13055)$/.test(e.insee||'');
+  let b=(await getJSON('https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(adr+' '+(e.place||''))+(e.insee&&!plm?'&citycode='+e.insee:'')))?.features?.[0];
+  if(b&&e.dep&&!String(b.properties.citycode).startsWith(e.dep))b=null; // pas d'homonyme dans un autre département
+  if(!b)return `<h4>Copropriété</h4><div class="note">Adresse « ${esc(adr)} » introuvable${e.place?' à '+esc(e.place):''}.</div>`;
   const [lon,lat]=b.geometry.coordinates,P=b.properties;
   const q=`&latitude__greater=${lat-7e-4}&latitude__less=${lat+7e-4}&longitude__greater=${lon-1e-3}&longitude__less=${lon+1e-3}`;
   const dist=r=>Math.hypot((r.latitude-lat)*111e3,(r.longitude-lon)*111e3*Math.cos(lat*Math.PI/180));
   const rs=((await getJSON(RNIC+q)).data||[]).map(r=>({...r,d:dist(r)})).filter(r=>r.d<=80).sort((a,b)=>a.d-b.d).slice(0,6);
   const head=`<h4>Copropriétés autour de : ${esc(P.label)}</h4>${P.score<.6||P.type!=='housenumber'?'<div class="note">Adresse approximative (sans numéro ou peu sûre) : vérifie que la copropriété est bien la bonne.</div>':''}`;
   if(!rs.length)return head+`<div class="note">Aucune copropriété immatriculée à moins de 80 m. L'immeuble appartient probablement à un propriétaire unique (bailleur social, foncière, particulier). Le nom du bailleur n'est pas consultable en ligne adresse par adresse : panneau d'entrée, mairie ou article de presse.</div>`;
+  for(const r of rs)if(/non partag/i.test(r.raison_sociale_representant_legal||''))r.raison_sociale_representant_legal=''; // syndic bénévole masqué par l'open data
   const pro=[...new Set(rs.filter(r=>r.raison_sociale_representant_legal).map(r=>r.raison_sociale_representant_legal))];
   return head+`<ul class="wl">${rs.map(r=>`<li><b>${esc(r.nom_usage_copropriete||'Copropriété')}</b> · ${esc(r.adresse_reference)} (${Math.round(r.d)} m)<br>${esc(r.nombre_total_lots??'?')} lots dont ${esc(r.nombre_lots_habitation??'?')} logements · immatriculation ${esc(r.numero_immatriculation)}<br>Syndic : ${r.raison_sociale_representant_legal?`<b>${esc(r.raison_sociale_representant_legal)}</b>`:'nom non publié'}${r.type_syndic?` (${esc(r.type_syndic)})`:''}${r.mandat_en_cours==='Mandat en cours'?'':' · <i>pas de mandat en cours</i>'}${r.siret_representant_legal?`<div class="btns">${ext('https://annuaire-entreprises.data.gouv.fr/etablissement/'+r.siret_representant_legal,'Fiche du syndic')}</div>`:''}</li>`).join('')}</ul>${pro.length?(await Promise.all(pro.slice(0,2).map(async n=>`<div class="note">Contacts du syndic ${esc(n)} :</div>${await reach(n)}`))).join(''):''}`}
 async function who(id){const e=EV[id],box=$('#who'),name=$('#wName').value.trim(),adr=$('#wAdr').value.trim();

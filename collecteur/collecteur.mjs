@@ -65,8 +65,16 @@ function clusterFirms(rows){const cells={},days={};
     const k=kept.find(o=>o.date===c.date&&Math.abs(o.lat-c.lat)<0.03&&Math.abs(o.lon-c.lon)<0.03);
     if(k){k.n+=c.n;k.frp+=c.frp;if(c.time>k.time)k.time=c.time;k.indus=k.indus||days[c.ck].size>=5}else kept.push({...c,indus:days[c.ck].size>=5})}
   return kept}
-const PRO=/\b(?:entrepots?|usines?|hangars?|entreprises?|societes?|commerces?|magasins?|boutiques?|restaurants?|brasseries?|boulangeries?|pharmacies?|hotels?|campings?|supermarches?|hypermarches?|centre commercial|ateliers?|bureaux|locaux|local commercial|zone (?:industrielle|artisanale|d'activites?)|exploitation agricole|batiments? agricoles?|corps de ferme|granges?|centre equestre|haras|scieries?|menuiseries?|garage automobile|concessions?|station service|imprimeries?|cooperatives?|silos?|ecoles?|colleges?|lycees?|gymnases?|eglises?|mairies?|ehpad|cliniques?|hopitals?|hopitaux|parkings?|salle des fetes|stations? d'epuration|dechetteries?|centres? de tri)\b/;
+const PRO=/\b(?:entrepots?|usines?|hangars?|entreprises?|societes?|commerces?|magasins?|boutiques?|restaurants?|brasseries?|boulangeries?|pharmacies?|hotels?|campings?|supermarches?|hypermarches?|centre commercial|ateliers?|bureaux|locaux|local commercial|zone (?:industrielle|artisanale|d'activites?)|exploitation agricole|batiments? agricoles?|corps de ferme|granges?|centre equestre|haras|scieries?|menuiseries?|garage automobile|concessions?|station service|imprimeries?|cooperatives?|silos?|ecoles?|colleges?|lycees?|gymnases?|eglises?|mairies?|ehpad|cliniques?|parkings?|salle des fetes|stations? d'epuration|dechetteries?|centres? de tri)\b/;
 const isPro=t=>PRO.test(norm(t));
+const proOf=e=>[e.title,...(e.items||[]).map(i=>i.title)].some(isPro); // recalculé avec la règle du jour
+// « Qui contacter » : pré-remplissage depuis les titres (l'utilisateur corrige au besoin)
+const NAMEKW=/\b(?:[Ee]ntrep[ôo]ts?|[Uu]sines?|[Ss]oci[ée]t[ée]s?|[Ee]ntreprises?|[Mm]agasins?|[Rr]estaurants?|[Bb]rasseries?|[Bb]oulangeries?|[Hh][ôo]tels?|[Cc]ampings?|[Ss]upermarch[ée]s?|[Hh]ypermarch[ée]s?|[Gg]arages?|[Cc]oncessions?|[Ii]mprimeries?|[Cc]oop[ée]ratives?|[Ss]ilos?|[Ss]cieries?|[Mm]enuiseries?|[Ee]nseignes?|[Gg]roupes?|[Cc]liniques?|[Dd]iscoth[èe]ques?|[Bb]ars?|[Pp]izzerias?|[Cc]ommerces?)\s+(?:(?:de la|de l'|du|des|de|d')\s*)?(«[^»]{2,40}»|"[^"]{2,40}"|[A-ZÉÈÀÂÎÔ0-9][\wÀ-ÿ'&.-]*(?:\s[A-ZÉÈÀÂÎÔ0-9&][\wÀ-ÿ'&.-]*){0,3})/gu;
+const guessName=(t,place)=>{for(const m of String(t||'').replace(/[’`]/g,"'").matchAll(NAMEKW)){const n=m[1].replace(/[«»"]/g,'').trim();if(!place||norm(n)!==norm(place))return n}return ''};
+const ADR=/(?:\b\d{1,4}(?:\s?(?:bis|ter))?,?\s+)?(?:[Rr]ue|[Aa]venue|[Bb]oulevard|[Bb]d|[Pp]lace|[Aa]ll[ée]e|[Ii]mpasse|[Cc]hemin|[Rr]oute|[Qq]uai|[Cc]ours|[Ss]quare|[Pp]assage|[Cc]it[ée]|[Rr][ée]sidence|[Ff]aubourg)\s+(?:(?:de la|de l'|du|des|de|d'|l')\s*)?[A-ZÉÈÀÂÎÔ0-9][^,.;:!?()«»"]{1,40}/u;
+const guessAddr=t=>{const m=String(t||'').replace(/[’`]/g,"'").match(ADR);return m?m[0].split(/\s(?:à|au|aux|dans|en|près|après|pour|ce|cette|–|-|:)\s/)[0].trim():''};
+const BAIL=/\b(?:Paris Habitat|CDC Habitat|Immobili[èe]re 3F|Groupe 3F|RIVP|Elogie[- ]Siemp|Seqens|Vilogia|Logirep|Batig[èe]re|Erilia|Valophis|Logement Francilien|Unicil|Logirem|ICF Habitat|Emma[üu]s Habitat|Domaxis|Efidis|Osica|(?:[A-ZÉ][\wÀ-ÿ-]+ ){1,3}Habitat|Habitat (?:\d{2}\b|[A-ZÉ][\wÀ-ÿ-]+)|OPH (?:de |d')?[A-ZÉ][\wÀ-ÿ-]+)/u;
+const bailleur=t=>(String(t||'').replace(/[’`]/g,"'").match(BAIL)||[''])[0];
 const firmsSev=max=>max>30?3:max>=8?2:1;
 const gustSev=g=>g>=130?3:g>=110?2:1;
 
@@ -396,4 +404,4 @@ export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(collect(env, false)) },
 };
 // pour les tests
-export const _test = { collect, rpc, parseRSS, parseTelegram, decode, strip, Ctx, isPro };
+export const _test = { collect, rpc, parseRSS, parseTelegram, decode, strip, Ctx, isPro, proOf };

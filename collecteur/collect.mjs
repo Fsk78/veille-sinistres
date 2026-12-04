@@ -30,7 +30,7 @@ const VS = {
 const c = await _test.collect({ VS }, process.env.FORCE === '1' || !prev.state);
 c.ST._collecte.version = DATA_VERSION; fs.writeFileSync(OUT + 'state.json', JSON.stringify(c.ST));
 // liste courte des sinistres touchant des professionnels ou des collectivités (pour la recherche de contacts)
-const pro = Object.values(c.EV).filter(e => e.pro && !e.indus && e.dep).sort((a, b) => b.t - a.t)
+const pro = Object.values(c.EV).filter(e => _test.proOf(e) && !e.indus && e.dep).sort((a, b) => b.t - a.t)
   .map(e => ({ id: e.id, date: new Date(e.t).toISOString(), type: e.type, gravite: e.sev, titre: e.title, commune: e.place || '', insee: e.insee || '', departement: e.dep, sources: (e.items || []).slice(0, 3).map(i => ({ titre: i.title, media: i.source, url: i.url })) }));
 fs.writeFileSync(OUT + 'pro.json', JSON.stringify(pro, null, 1));
 console.log('Sinistres professionnels :', pro.length);
