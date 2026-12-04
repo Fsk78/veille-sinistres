@@ -93,6 +93,11 @@ main{display:grid;grid-template-columns:420px minmax(0,1fr);min-height:0}
 .prosp textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:7px;padding:7px;font-size:14px}
 .prosp select{border:1px solid var(--line);border-radius:7px;padding:6px;min-height:36px;font-size:14px}
 .note{font-size:12px;color:var(--mut);margin-top:8px}
+
+.who{border:1px solid var(--line);border-radius:9px;padding:10px;margin:10px 0}
+.wf{display:grid;gap:6px;margin:8px 0}.wf input{border:1px solid var(--line);border-radius:7px;padding:7px;font-size:14px;min-height:36px;width:100%}
+.wl{list-style:none;padding:0;margin:4px 0 8px}.wl li{border-top:1px solid var(--line);padding:7px 0;font-size:13px}
+.who h4{margin:10px 0 2px;font-size:13px}.who .btns{margin:4px 0}.who .btn{min-height:32px;padding:5px 9px}
 #catnat table{width:100%;border-collapse:collapse;font-size:12.5px}#catnat td,#catnat th{border-top:1px solid var(--line);padding:4px;text-align:left}
 #mapwrap{position:relative;min-height:0}
 #map{position:absolute;inset:0;background:#dfe6ec}
@@ -241,6 +246,13 @@ function clusterFirms(rows){const cells={},days={};
   return kept}
 const PRO=/\b(?:entrepots?|usines?|hangars?|entreprises?|societes?|commerces?|magasins?|boutiques?|restaurants?|brasseries?|boulangeries?|pharmacies?|hotels?|campings?|supermarches?|hypermarches?|centre commercial|ateliers?|bureaux|locaux|local commercial|zone (?:industrielle|artisanale|d'activites?)|exploitation agricole|batiments? agricoles?|corps de ferme|granges?|centre equestre|haras|scieries?|menuiseries?|garage automobile|concessions?|station service|imprimeries?|cooperatives?|silos?|ecoles?|colleges?|lycees?|gymnases?|eglises?|mairies?|ehpad|cliniques?|hopitals?|hopitaux|parkings?|salle des fetes|stations? d'epuration|dechetteries?|centres? de tri)\b/;
 const isPro=t=>PRO.test(norm(t));
+// « Qui contacter » : pré-remplissage depuis les titres (l'utilisateur corrige au besoin)
+const NAMEKW=/\b(?:[Ee]ntrep[ôo]ts?|[Uu]sines?|[Ss]oci[ée]t[ée]s?|[Ee]ntreprises?|[Mm]agasins?|[Rr]estaurants?|[Bb]rasseries?|[Bb]oulangeries?|[Hh][ôo]tels?|[Cc]ampings?|[Ss]upermarch[ée]s?|[Hh]ypermarch[ée]s?|[Gg]arages?|[Cc]oncessions?|[Ii]mprimeries?|[Cc]oop[ée]ratives?|[Ss]ilos?|[Ss]cieries?|[Mm]enuiseries?|[Ee]nseignes?|[Gg]roupes?|[Cc]liniques?|[Dd]iscoth[èe]ques?|[Bb]ars?|[Pp]izzerias?|[Cc]ommerces?)\s+(?:(?:de la|de l'|du|des|de|d')\s*)?(«[^»]{2,40}»|"[^"]{2,40}"|[A-ZÉÈÀÂÎÔ0-9][\wÀ-ÿ'&.-]*(?:\s[A-ZÉÈÀÂÎÔ0-9&][\wÀ-ÿ'&.-]*){0,3})/gu;
+const guessName=(t,place)=>{for(const m of String(t||'').replace(/[’`]/g,"'").matchAll(NAMEKW)){const n=m[1].replace(/[«»"]/g,'').trim();if(!place||norm(n)!==norm(place))return n}return ''};
+const ADR=/(?:\b\d{1,4}(?:\s?(?:bis|ter))?,?\s+)?(?:[Rr]ue|[Aa]venue|[Bb]oulevard|[Bb]d|[Pp]lace|[Aa]ll[ée]e|[Ii]mpasse|[Cc]hemin|[Rr]oute|[Qq]uai|[Cc]ours|[Ss]quare|[Pp]assage|[Cc]it[ée]|[Rr][ée]sidence|[Ff]aubourg)\s+(?:(?:de la|de l'|du|des|de|d'|l')\s*)?[A-ZÉÈÀÂÎÔ0-9][^,.;:!?()«»"]{1,40}/u;
+const guessAddr=t=>{const m=String(t||'').replace(/[’`]/g,"'").match(ADR);return m?m[0].split(/\s(?:à|au|aux|dans|en|près|après|pour|ce|cette|–|-|:)\s/)[0].trim():''};
+const BAIL=/\b(?:Paris Habitat|CDC Habitat|Immobili[èe]re 3F|Groupe 3F|RIVP|Elogie[- ]Siemp|Seqens|Vilogia|Logirep|Batig[èe]re|Erilia|Valophis|Logement Francilien|Unicil|Logirem|ICF Habitat|Emma[üu]s Habitat|Domaxis|Efidis|Osica|(?:[A-ZÉ][\wÀ-ÿ-]+ ){1,3}Habitat|Habitat (?:\d{2}\b|[A-ZÉ][\wÀ-ÿ-]+)|OPH (?:de |d')?[A-ZÉ][\wÀ-ÿ-]+)/u;
+const bailleur=t=>(String(t||'').replace(/[’`]/g,"'").match(BAIL)||[''])[0];
 const firmsSev=max=>max>30?3:max>=8?2:1;
 const gustSev=g=>g>=130?3:g>=110?2:1;
 //#endpure
@@ -339,6 +351,7 @@ function select(id,fromList){sel=id;const e=EV[id];if(!e)return;
 function showDetail(id,refresh){const e=EV[id];const d=$('#detail');if(!e){d.classList.remove('on');return}
   if(refresh&&d.dataset.id===id)return;d.dataset.id=id;const st=ST[id]||{};
   const gp=e.lat!=null?`https://www.geoportail.gouv.fr/carte?c=${e.lon.toFixed(5)},${e.lat.toFixed(5)}&z=17&l0=ORTHOIMAGERY.ORTHOPHOTOS::GEOPORTAIL:OGC:WMTS(1)&permalink=yes`:'';
+  const txt=[e.title,...(e.items||[]).map(i=>i.title)].join(' \n '),bail=bailleur(txt),wn=guessName(txt,e.place)||bail,wa=guessAddr(txt);
   const gm=e.lat!=null?`https://www.google.com/maps?q=${e.lat.toFixed(5)},${e.lon.toFixed(5)}`:'';
   d.innerHTML=`<div class="in"><button class="back" id="bBack">← Retour à la liste</button>
   <div><span class="sev s${e.sev}">${['','Faible','Moyen','Grave'][e.sev]}</span> <span class="sev" style="background:${TYPES[e.type].c};color:#fff">${TYPES[e.type].l}</span></div>
@@ -350,17 +363,51 @@ function showDetail(id,refresh){const e=EV[id];const d=$('#detail');if(!e){d.cla
   ${e.extra?`<dt>Détail</dt><dd>${esc(e.extra)}</dd>`:''}</dl>
   <div class="btns">${gp?`<a class="btn" href="${gp}" target="_blank" rel="noopener">Photo aérienne (Géoportail)</a><a class="btn" href="${gm}" target="_blank" rel="noopener">Google Maps</a>`:''}${e.insee?'<button class="btn" id="bCat">Historique CATNAT de la commune</button>':''}<button class="btn" id="bCopy">Copier la fiche</button></div>
   <div id="catnat"></div>
+  <div class="who"><strong>Qui contacter</strong>${bail?`<div class="note">Bailleur cité dans l'article : <b>${esc(bail)}</b></div>`:''}
+  <div class="wf"><input id="wName" value="${esc(wn)}" placeholder="Entreprise, commerce, bailleur… (nom)" aria-label="Nom de l'entreprise ou du bailleur"><input id="wAdr" value="${esc(wa)}" placeholder="Adresse de l'immeuble (n° et rue)" aria-label="Adresse du bâtiment"><button class="btn pri" id="bWho">Chercher</button></div>
+  <div id="who"></div></div>
   <strong>Sources (${(e.items||[]).length})</strong><ul class="arts">${(e.items||[]).slice().sort((a,b)=>b.t-a.t).map(i=>`<li>${safeUrl(i.url)?`<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>`:esc(i.title)}<small>${esc(i.source)} · ${esc(fmt(i.t))}</small></li>`).join('')}</ul>
   <div class="prosp"><label for="pSt"><strong>Suivi prospection</strong></label><br><select id="pSt"><option value="">Non traité</option><option value="todo">À contacter</option><option value="done">Contacté</option><option value="out">Écarté</option></select>
   <textarea id="pNote" placeholder="Notes : sinistré, assureur, contact, suite donnée…" aria-label="Notes de prospection">${esc(st.note||'')}</textarea>
   <div class="note">Enregistré dans ce navigateur. Les sinistres suivis sont conservés 60 jours.</div></div></div>`;
-  $('#pSt').value=st.s||'';d.classList.add('on');d.scrollTop=0}
+  $('#pSt').value=st.s||'';d.classList.add('on');d.scrollTop=0;if(wn||wa)who(id)}
 function setStatus(){const id=$('#detail').dataset.id;const s=$('#pSt').value,note=$('#pNote').value.trim();
   if(s||note)ST[id]={s,note,ev:EV[id]};else delete ST[id];LS.set('status',ST);render()}
 async function catnat(insee){const box=$('#catnat');box.textContent='Chargement Géorisques…';
   try{const j=await getJSON('https://georisques.gouv.fr/api/v1/gaspar/catnat?page=1&page_size=15&code_insee='+encodeURIComponent(insee));const rows=(j.data||[]).sort((a,b)=>String(b.date_publication_arrete).split('/').reverse().join('').localeCompare(String(a.date_publication_arrete).split('/').reverse().join('')));
     box.innerHTML=rows.length?`<table><thead><tr><th>Risque</th><th>Événement</th><th>Arrêté publié</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.libelle_risque_jo||r.lib_risque_jo||'')}</td><td>${esc(r.date_debut_evt||'')}${r.date_fin_evt&&r.date_fin_evt!==r.date_debut_evt?' → '+esc(r.date_fin_evt):''}</td><td>${esc(r.date_publication_arrete||'')}</td></tr>`).join('')}</tbody></table><div class="note">${esc(j.results??rows.length)} arrêté(s) au total — source Géorisques.</div>`:'Aucun arrêté CATNAT pour cette commune.'}
   catch(err){box.textContent='Géorisques indisponible : '+err.message}}
+// ---------- qui contacter (registres publics + liens vers Hunter / Apollo connectés dans le navigateur) ----------
+// Hunter et Apollo refusent les appels directs depuis une page web : on ouvre leur recherche pré-remplie.
+const AE='https://recherche-entreprises.api.gouv.fr/search?per_page=3&q=';
+const RNIC='https://tabular-api.data.gouv.fr/api/resources/3ea8e2c3-0038-464a-b17e-cd5c91f65ce2/data/?page_size=50';
+const ext=(h,l)=>`<a class="btn" href="${esc(h)}" target="_blank" rel="noopener">${l}</a>`;
+const bare=n=>String(n).replace(/\b(?:SAS|SASU|SARL|EURL|SA|SCI|SNC|SEM|SCOP|GIE)\b\.?/g,'').replace(/\s+/g,' ').trim();
+async function reach(name){let d='';try{d=(await getJSON('https://autocomplete.clearbit.com/v1/companies/suggest?query='+encodeURIComponent(bare(name))))[0]?.domain||''}catch{}
+  return `<div class="btns">${d?ext('https://hunter.io/search/'+encodeURIComponent(d),'E-mails (Hunter)')+ext('https://app.apollo.io/#/people?qOrganizationDomainsList[]='+encodeURIComponent(d),'Contacts (Apollo)'):ext('https://app.apollo.io/#/companies?qOrganizationName='+encodeURIComponent(bare(name)),'Entreprise (Apollo)')+ext('https://www.google.com/search?q='+encodeURIComponent(bare(name)+' site officiel'),'Trouver le site')}</div>${d?`<div class="note">Site probable : ${esc(d)} (à vérifier)</div>`:''}`}
+const person=x=>x.type_dirigeant==='personne morale'?x.denomination:`${x.prenoms||''} ${String(x.nom||'').replace(/\s*\(.*\)/,'')}`.trim();
+async function companies(name,e){let j;
+  for(const f of [e.insee&&!/^(75056|69123|13055)$/.test(e.insee)?'&code_commune='+e.insee:'',e.dep?'&departement='+e.dep:'',''].filter((f,i)=>f||i===2)){j=await getJSON(AE+encodeURIComponent(name)+f);if(j.results?.length)break}
+  const rs=j.results||[];if(!rs.length)return `<h4>Entreprises</h4><div class="note">Aucune entreprise « ${esc(name)} » dans l'annuaire officiel.</div>`;
+  return `<h4>Entreprises (annuaire officiel)</h4><ul class="wl">${rs.map(r=>{const loc=(r.matching_etablissements||[]).find(m=>m.commune===e.insee||m.code_postal?.startsWith(e.dep||'#'));const dir=(r.dirigeants||[]).filter(x=>!/commissaire/i.test(x.qualite||'')).slice(0,4);
+    return `<li><b>${esc(r.nom_complet)}</b>${r.etat_administratif==='C'?' (cessée)':''} · SIREN ${esc(r.siren)}<br>${loc?`Établissement local : ${esc(loc.adresse)}<br>`:''}Siège : ${esc(r.siege?.adresse||'?')}${dir.length?`<br>Dirigeants : ${dir.map(x=>esc(person(x))+(x.qualite?` (${esc(x.qualite)})`:'')).join(' ; ')}`:''}
+    <div class="btns">${ext('https://annuaire-entreprises.data.gouv.fr/entreprise/'+r.siren,'Fiche annuaire')}</div></li>`}).join('')}</ul>${await reach(name)}`}
+async function copros(adr,e){const b=(await getJSON('https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(adr+' '+(e.place||''))))?.features?.[0];
+  if(!b)return `<h4>Copropriété</h4><div class="note">Adresse « ${esc(adr)} » introuvable.</div>`;
+  const [lon,lat]=b.geometry.coordinates,P=b.properties;
+  const q=`&latitude__greater=${lat-7e-4}&latitude__less=${lat+7e-4}&longitude__greater=${lon-1e-3}&longitude__less=${lon+1e-3}`;
+  const dist=r=>Math.hypot((r.latitude-lat)*111e3,(r.longitude-lon)*111e3*Math.cos(lat*Math.PI/180));
+  const rs=((await getJSON(RNIC+q)).data||[]).map(r=>({...r,d:dist(r)})).filter(r=>r.d<=80).sort((a,b)=>a.d-b.d).slice(0,6);
+  const head=`<h4>Copropriétés autour de : ${esc(P.label)}</h4>${P.score<.6||P.type!=='housenumber'?'<div class="note">Adresse approximative (sans numéro ou peu sûre) : vérifie que la copropriété est bien la bonne.</div>':''}`;
+  if(!rs.length)return head+`<div class="note">Aucune copropriété immatriculée à moins de 80 m. L'immeuble appartient probablement à un propriétaire unique (bailleur social, foncière, particulier). Le nom du bailleur n'est pas consultable en ligne adresse par adresse : panneau d'entrée, mairie ou article de presse.</div>`;
+  const pro=[...new Set(rs.filter(r=>r.raison_sociale_representant_legal).map(r=>r.raison_sociale_representant_legal))];
+  return head+`<ul class="wl">${rs.map(r=>`<li><b>${esc(r.nom_usage_copropriete||'Copropriété')}</b> · ${esc(r.adresse_reference)} (${Math.round(r.d)} m)<br>${esc(r.nombre_total_lots??'?')} lots dont ${esc(r.nombre_lots_habitation??'?')} logements · immatriculation ${esc(r.numero_immatriculation)}<br>Syndic : ${r.raison_sociale_representant_legal?`<b>${esc(r.raison_sociale_representant_legal)}</b>`:'nom non publié'}${r.type_syndic?` (${esc(r.type_syndic)})`:''}${r.mandat_en_cours==='Mandat en cours'?'':' · <i>pas de mandat en cours</i>'}${r.siret_representant_legal?`<div class="btns">${ext('https://annuaire-entreprises.data.gouv.fr/etablissement/'+r.siret_representant_legal,'Fiche du syndic')}</div>`:''}</li>`).join('')}</ul>${pro.length?(await Promise.all(pro.slice(0,2).map(async n=>`<div class="note">Contacts du syndic ${esc(n)} :</div>${await reach(n)}`))).join(''):''}`}
+async function who(id){const e=EV[id],box=$('#who'),name=$('#wName').value.trim(),adr=$('#wAdr').value.trim();
+  if(!name&&!adr){box.innerHTML='<div class="note">Indique un nom d\'entreprise ou une adresse.</div>';return}
+  box.innerHTML='<div class="note">Recherche dans les registres officiels…</div>';
+  const fail=src=>err=>`<div class="note">${src} indisponible : ${esc(err.message)}</div>`;
+  const parts=await Promise.all([name?companies(name,e).catch(fail('Annuaire des entreprises')):'',adr?copros(adr,e).catch(fail('Registre des copropriétés')):'']);
+  if($('#detail').dataset.id===id)box.innerHTML=parts.join('')+'<div class="note">Sources publiques : annuaire des entreprises, registre national des copropriétés (ANAH, mis à jour chaque jour). Hunter et Apollo s\'ouvrent avec ton compte et consomment tes crédits.</div>'}
 function fiche(e){return [`${TYPES[e.type].l} — ${['','faible','moyen','grave'][e.sev]}`,e.title,`Lieu : ${e.place||'?'}${e.dep?' ('+e.dep+')':''}${e.insee?' — INSEE '+e.insee:''}`,`Date : ${fmt(e.t)}`,e.lat!=null?`Position : ${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}`:'',...(e.items||[]).map(i=>`- ${i.source} : ${i.title} ${i.url}`),ST[e.id]?.note?'Notes : '+ST[e.id].note:''].filter(Boolean).join('\n')}
 
 // ---------- export ----------
@@ -385,8 +432,10 @@ $('#zones').addEventListener('click',e=>{const b=e.target.closest('[data-z]');if
 $('#detail').addEventListener('click',e=>{const id=$('#detail').dataset.id;
   if(e.target.id==='bBack'){$('#detail').classList.remove('on');sel=null;render()}
   if(e.target.id==='bCat')catnat(EV[id].insee);
+  if(e.target.id==='bWho')who(id);
   if(e.target.id==='bCopy')navigator.clipboard.writeText(fiche(EV[id])).then(()=>toast('Fiche copiée'),()=>toast('Copie refusée par le navigateur'))});
 $('#detail').addEventListener('change',e=>{if(e.target.id==='pSt')setStatus()});
+$('#detail').addEventListener('keydown',e=>{if(e.key==='Enter'&&/^w(Name|Adr)$/.test(e.target.id))who($('#detail').dataset.id)});
 let nT;$('#detail').addEventListener('input',e=>{if(e.target.id==='pNote'){clearTimeout(nT);nT=setTimeout(setStatus,500)}});
 $('#bRefresh').onclick=()=>tick();$('#bExport').onclick=exportCSV;
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#detail').classList.contains('on')){$('#detail').classList.remove('on');sel=null;render()}});
