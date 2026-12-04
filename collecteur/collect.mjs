@@ -18,7 +18,7 @@ for (const k of ['events', 'geo', 'state']) {
 
 // Augmenter ce numéro quand les règles de classement changent : la collecte repart alors de zéro
 // (les sources fournissent elles-mêmes 10 jours d'historique, sauf Vigicrues).
-const DATA_VERSION = 2;
+const DATA_VERSION = 3;
 if (prev.state && prev.state._collecte?.version !== DATA_VERSION) { console.log('Nouvelles règles : historique et géocodage recalculés'); delete prev.events; delete prev.geo; delete prev.state }
 
 const KEYS = ['FIRMS_KEY', 'X_BEARER', 'X_QUERY', 'X_EVERY', 'X_MAX', 'TELEGRAM_CHANNELS', 'INSTAGRAM_TOKEN', 'INSTAGRAM_USER_ID', 'INSTAGRAM_ACCOUNTS', 'GUST_MIN'];
@@ -29,5 +29,10 @@ const VS = {
 };
 const c = await _test.collect({ VS }, process.env.FORCE === '1' || !prev.state);
 c.ST._collecte.version = DATA_VERSION; fs.writeFileSync(OUT + 'state.json', JSON.stringify(c.ST));
+// liste courte des sinistres touchant des professionnels ou des collectivités (pour la recherche de contacts)
+const pro = Object.values(c.EV).filter(e => e.pro && !e.indus && e.dep).sort((a, b) => b.t - a.t)
+  .map(e => ({ id: e.id, date: new Date(e.t).toISOString(), type: e.type, gravite: e.sev, titre: e.title, commune: e.place || '', insee: e.insee || '', departement: e.dep, sources: (e.items || []).slice(0, 3).map(i => ({ titre: i.title, media: i.source, url: i.url })) }));
+fs.writeFileSync(OUT + 'pro.json', JSON.stringify(pro, null, 1));
+console.log('Sinistres professionnels :', pro.length);
 for (const [k, s] of Object.entries(c.ST)) if (!k.startsWith('_')) console.log(`${k.padEnd(10)} ${s.statut ?? '-'} ${s.n ?? ''} ${s.message || ''}`);
 console.log('Sinistres en mémoire :', Object.keys(c.EV).length);

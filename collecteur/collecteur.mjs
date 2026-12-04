@@ -65,6 +65,8 @@ function clusterFirms(rows){const cells={},days={};
     const k=kept.find(o=>o.date===c.date&&Math.abs(o.lat-c.lat)<0.03&&Math.abs(o.lon-c.lon)<0.03);
     if(k){k.n+=c.n;k.frp+=c.frp;if(c.time>k.time)k.time=c.time;k.indus=k.indus||days[c.ck].size>=5}else kept.push({...c,indus:days[c.ck].size>=5})}
   return kept}
+const PRO=/\b(?:entrepots?|usines?|hangars?|entreprises?|societes?|commerces?|magasins?|boutiques?|restaurants?|brasseries?|boulangeries?|pharmacies?|hotels?|campings?|supermarches?|hypermarches?|centre commercial|ateliers?|bureaux|locaux|local commercial|zone (?:industrielle|artisanale|d'activites?)|exploitation agricole|batiments? agricoles?|corps de ferme|granges?|centre equestre|haras|scieries?|menuiseries?|garage automobile|concessions?|station service|imprimeries?|cooperatives?|silos?|ecoles?|colleges?|lycees?|gymnases?|eglises?|mairies?|ehpad|cliniques?|hopitals?|hopitaux|parkings?|salle des fetes|stations? d'epuration|dechetteries?|centres? de tri)\b/;
+const isPro=t=>PRO.test(norm(t));
 const firmsSev=max=>max>30?3:max>=8?2:1;
 const gustSev=g=>g>=130?3:g>=110?2:1;
 
@@ -138,6 +140,7 @@ class Ctx {
     o.sev = Math.max(o.sev, e.sev); if (e.t > o.t) { o.t = e.t; o.title = e.title }
     if (e.items) { const have = new Set((o.items || []).map(i => i.url)); o.items = (o.items || []).concat(e.items.filter(i => !have.has(i.url))).slice(0, 12) }
     for (const k of ['lat', 'lon', 'place', 'insee', 'dep', 'extra', 'indus']) if (e[k] != null) o[k] = e[k];
+    if (e.pro) o.pro = true;
   }
   async communeByName(name, dep) {
     const key = 'n|' + norm(name) + '|' + (dep || ''); if (key in this.GEO) return this.GEO[key];
@@ -163,7 +166,7 @@ class Ctx {
     keep.forEach((a, i) => {
       const L = locs[i] instanceof Error ? null : locs[i];
       const id = L && L.dep ? `${src}:${a.type}:${L.insee || 'd' + L.dep}:${parisDay(a.t)}` : `${src}:u:${norm(a.title).slice(0, 90)}`;
-      this.upsert({ id, type: a.type, src, t: a.t, ...(L || {}), sev: severity(a.title), title: a.title.slice(0, 300), items: [{ title: a.title.slice(0, 200), url: a.url, source: a.source, t: a.t }] });
+      this.upsert({ id, type: a.type, src, t: a.t, ...(L || {}), pro: isPro(a.title), sev: severity(a.title), title: a.title.slice(0, 300), items: [{ title: a.title.slice(0, 200), url: a.url, source: a.source, t: a.t }] });
     });
     return keep.length;
   }
@@ -393,4 +396,4 @@ export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(collect(env, false)) },
 };
 // pour les tests
-export const _test = { collect, rpc, parseRSS, parseTelegram, decode, strip, Ctx };
+export const _test = { collect, rpc, parseRSS, parseTelegram, decode, strip, Ctx, isPro };

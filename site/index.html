@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Veille sinistres</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#15171c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sinistres">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
@@ -142,6 +149,7 @@ dialog p{font-size:12.5px;color:var(--mut);margin:4px 0 12px}
         </div>
         <div style="margin-top:8px"><label for="fQ">Recherche (commune, mot-clé)</label><input type="search" id="fQ" placeholder="ex. entrepôt, Sarcelles, 93…"></div>
         <label class="chk"><input type="checkbox" id="fView" checked> Liste limitée à la zone visible sur la carte</label>
+        <label class="chk"><input type="checkbox" id="fPro"> Professionnels et collectivités uniquement</label>
         <label class="chk"><input type="checkbox" id="fUnloc"> Inclure les articles sans position précise</label>
         <label class="chk"><input type="checkbox" id="fIndus"> Afficher les points chauds industriels récurrents</label>
       </div>
@@ -220,6 +228,8 @@ function clusterFirms(rows){const cells={},days={};
     const k=kept.find(o=>o.date===c.date&&Math.abs(o.lat-c.lat)<0.03&&Math.abs(o.lon-c.lon)<0.03);
     if(k){k.n+=c.n;k.frp+=c.frp;if(c.time>k.time)k.time=c.time;k.indus=k.indus||days[c.ck].size>=5}else kept.push({...c,indus:days[c.ck].size>=5})}
   return kept}
+const PRO=/\b(?:entrepots?|usines?|hangars?|entreprises?|societes?|commerces?|magasins?|boutiques?|restaurants?|brasseries?|boulangeries?|pharmacies?|hotels?|campings?|supermarches?|hypermarches?|centre commercial|ateliers?|bureaux|locaux|local commercial|zone (?:industrielle|artisanale|d'activites?)|exploitation agricole|batiments? agricoles?|corps de ferme|granges?|centre equestre|haras|scieries?|menuiseries?|garage automobile|concessions?|station service|imprimeries?|cooperatives?|silos?|ecoles?|colleges?|lycees?|gymnases?|eglises?|mairies?|ehpad|cliniques?|hopitals?|hopitaux|parkings?|salle des fetes|stations? d'epuration|dechetteries?|centres? de tri)\b/;
+const isPro=t=>PRO.test(norm(t));
 const firmsSev=max=>max>30?3:max>=8?2:1;
 const gustSev=g=>g>=130?3:g>=110?2:1;
 //#endpure
@@ -253,7 +263,7 @@ async function tick(){if(busy)return;busy=true;
 function pills(){$('#pills').innerHTML=Object.entries(SRC).map(([k,s])=>{const x=STATE[k]||{};const cls=x.statut==='ok'?'ok':x.statut==='erreur'?'err':'off';return `<span class="pill ${cls}" title="${esc((x.message||'')+(x.at?' — '+fmt(x.at):''))}"><i></i>${esc(s.l)}${x.statut==='ok'?' · '+(x.n??0):x.statut==='erreur'?' · erreur':' · inactif'}</span>`}).join('')}
 
 // ---------- filtres et rendu ----------
-const F={types:new Set(Object.keys(TYPES)),days:10,day:null,sev:1,status:'all',dep:'',src:'',q:'',view:true,unloc:false,indus:false,sort:'t'};
+const F={pro:false,types:new Set(Object.keys(TYPES)),days:10,day:null,sev:1,status:'all',dep:'',src:'',q:'',view:true,unloc:false,indus:false,sort:'t'};
 const SRCL={firms:'Satellite NASA',presse:'Presse',vigicrues:'Vigicrues',meteo:'Météo (modèle)',x:'X',telegram:'Telegram',instagram:'Instagram'};
 function base(e,skip){const now=Date.now();
   if(skip.day){}else if(F.day){if(ymd(e.t)!==F.day)return false}else if(e.t<now-F.days*DAY)return false;
@@ -262,6 +272,7 @@ function base(e,skip){const now=Date.now();
   if(F.dep&&e.dep!==F.dep)return false;
   if(F.src&&e.src!==F.src)return false;
   if(e.indus&&!F.indus)return false;
+  if(F.pro&&!e.pro)return false;
   if(e.lat==null&&!F.unloc)return false;
   const st=ST[e.id]?.s;if(F.status==='none'?st:F.status!=='all'&&st!==F.status)return false;
   if(F.q){const q=norm(F.q);if(!norm(e.title+' '+(e.place||'')+' '+(e.dep||'')+' '+(DEPS[e.dep]||'')+' '+(e.items||[]).map(i=>i.source).join(' ')).includes(q))return false}
@@ -279,7 +290,7 @@ function render(){
   $('#kSev').textContent=vis.filter(e=>e.sev===3).length;$('#kTodo').textContent=all.filter(e=>ST[e.id]?.s==='todo').length;
   $('#lCount').textContent=vis.length?`${Math.min(shown,vis.length)} sur ${vis.length} sinistres`:'';
   $('#list').innerHTML=vis.length?vis.slice(0,shown).map(e=>{const st=ST[e.id]?.s;const nart=(e.items||[]).length;
-    return `<button class="ev${sel===e.id?' sel':''}" role="listitem" data-id="${esc(e.id)}"><span class="dot" style="background:${TYPES[e.type].c}"></span><span><span class="t">${esc(e.title)}</span><span class="m">${esc(e.place||'Lieu non identifié')}${e.dep?' ('+esc(e.dep)+')':''} · ${esc(ago(e.t))} · ${esc(SRCL[e.src])}${e.src==='presse'&&nart>1?' · '+nart+' articles':''}</span></span><span class="r"><span class="sev s${e.sev}">${['','Faible','Moyen','Grave'][e.sev]}</span>${e.first>lastVisit?'<span class="new">NOUVEAU</span>':''}${st?`<span class="st">${{todo:'À contacter',done:'Contacté',out:'Écarté'}[st]}</span>`:''}</span></button>`}).join('')+(vis.length>shown?'<button class="more" id="bMore">Afficher 200 de plus</button>':'')
+    return `<button class="ev${sel===e.id?' sel':''}" role="listitem" data-id="${esc(e.id)}"><span class="dot" style="background:${TYPES[e.type].c}"></span><span><span class="t">${esc(e.title)}</span><span class="m">${esc(e.place||'Lieu non identifié')}${e.dep?' ('+esc(e.dep)+')':''} · ${esc(ago(e.t))} · ${esc(SRCL[e.src])}${e.src==='presse'&&nart>1?' · '+nart+' articles':''}</span></span><span class="r"><span class="sev s${e.sev}">${['','Faible','Moyen','Grave'][e.sev]}</span>${e.pro?'<span class="sev s1">PRO</span>':''}${e.first>lastVisit?'<span class="new">NOUVEAU</span>':''}${st?`<span class="st">${{todo:'À contacter',done:'Contacté',out:'Écarté'}[st]}</span>`:''}</span></button>`}).join('')+(vis.length>shown?'<button class="more" id="bMore">Afficher 200 de plus</button>':'')
     :`<div class="empty">${all.length?'Aucun sinistre ne correspond aux filtres ou à la zone visible.':'En attente des premières données…'}</div>`;
   // compteurs par type (sans le filtre type) et frise 10 jours (sans le filtre jour)
   const byType={};all.filter(e=>base(e,{type:1})&&inView(e)).forEach(e=>byType[e.type]=(byType[e.type]||0)+1);
@@ -351,7 +362,7 @@ function exportCSV(){const vis=Object.values(EV).filter(e=>base(e,{})&&inView(e)
 $('#fDep').innerHTML+=Object.entries(DEPS).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([c,n])=>`<option value="${c}">${c} — ${esc(n)}</option>`).join('');
 $('#fSrc').innerHTML+=Object.entries(SRCL).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 const bind=(id,k,f=v=>v)=>$(id).addEventListener('input',e=>{F[k]=f(e.target.type==='checkbox'?e.target.checked:e.target.value);shown=200;render()});
-bind('#fDays','days',Number);bind('#fSev','sev',Number);bind('#fDep','dep');bind('#fStatus','status');bind('#fSrc','src');bind('#fSort','sort');bind('#fView','view');bind('#fUnloc','unloc');bind('#fIndus','indus');
+bind('#fDays','days',Number);bind('#fSev','sev',Number);bind('#fDep','dep');bind('#fStatus','status');bind('#fSrc','src');bind('#fSort','sort');bind('#fView','view');bind('#fUnloc','unloc');bind('#fPro','pro');bind('#fIndus','indus');
 let qT;$('#fQ').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{F.q=e.target.value.trim();shown=200;render()},200)});
 $('#types').addEventListener('click',e=>{const b=e.target.closest('[data-type]');if(!b)return;const t=b.dataset.type;
   if(e.altKey||e.ctrlKey||e.metaKey){F.types=new Set([t])}else F.types.has(t)?F.types.delete(t):F.types.add(t);render()});
