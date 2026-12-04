@@ -105,17 +105,19 @@ main{display:grid;grid-template-columns:420px minmax(0,1fr);min-height:0}
 .zones button{border:0;background:#fffffff0;box-shadow:0 1px 4px #0003;border-radius:6px;padding:6px 9px;font-size:12.5px;min-height:32px}
 .zones button.sel{background:var(--ink);color:#fff}
 .mk{border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px #0006}
-.mk.old{opacity:.4;filter:saturate(.5)}
+.mk.ok{border:3px solid #12a150}.mk.id{border:3px solid #1f6fd1}
 .mk.rec{box-shadow:0 0 0 3px #ffd400,0 1px 4px #0008;animation:recp 1.6s infinite}
 @keyframes recp{50%{box-shadow:0 0 0 6px #ffd40066,0 1px 4px #0008}}
 @media (prefers-reduced-motion:reduce){.mk.rec{animation:none}}
 .cl.rec{box-shadow:0 0 0 3px #ffd400,0 1px 4px #0005}
 .cl b{position:absolute;top:-6px;right:-8px;background:#ffd400;color:#15171c;border-radius:9px;font-size:10px;padding:0 4px;line-height:15px}
 .cl{position:relative}
+.cl i{position:absolute;bottom:-6px;right:-8px;background:#12a150;color:#fff;border-radius:9px;font:700 10px Inter,sans-serif;padding:0 4px;line-height:15px;font-style:normal}
+.ctc{font-size:10.5px;font-weight:700;background:#12a150;color:#fff;padding:1px 5px;border-radius:4px;white-space:nowrap}.ctc.id{background:#fff;color:#1f6fd1;box-shadow:inset 0 0 0 1px #1f6fd1}
 .ev.rec .dot{box-shadow:0 0 0 3px #ffd400}
 .rec24{font-size:10.5px;font-weight:700;background:#ffd400;color:#15171c;padding:1px 5px;border-radius:4px;white-space:nowrap}
 .legend .lrec{width:9px;height:9px;border-radius:50%;background:#888;box-shadow:0 0 0 3px #ffd400}
-.legend .lold{opacity:.4}
+.legend .lok{width:9px;height:9px;border-radius:50%;background:#888;box-shadow:0 0 0 3px #12a150}.legend .lid{width:9px;height:9px;border-radius:50%;background:#888;box-shadow:0 0 0 3px #1f6fd1}
 .cl{background:var(--ink);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font:600 12px Inter,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px #0005}
 .legend{position:absolute;bottom:22px;left:10px;z-index:500;background:#fffffff0;border-radius:8px;padding:7px 10px;font-size:11.5px;box-shadow:0 1px 4px #0003;display:grid;gap:2px}
 .legend span{display:flex;align-items:center;gap:6px}.legend i{width:9px;height:9px;border-radius:50%}
@@ -338,7 +340,7 @@ function render(){
   $('#kSev').textContent=vis.filter(e=>e.sev===3).length;$('#kTodo').textContent=all.filter(e=>ST[e.id]?.s==='todo').length;
   $('#lCount').textContent=vis.length?`${Math.min(shown,vis.length)} sur ${vis.length} sinistres`:'';
   $('#list').innerHTML=vis.length?vis.slice(0,shown).map(e=>{const st=ST[e.id]?.s;const nart=(e.items||[]).length;
-    return `<button class="ev${sel===e.id?' sel':''}${isRec(e)?' rec':''}" role="listitem" data-id="${esc(e.id)}"><span class="dot" style="background:${TYPES[e.type].c}"></span><span><span class="t">${esc(e.title)}</span><span class="m">${esc(e.place||'Lieu non identifié')}${e.dep?' ('+esc(e.dep)+')':''} · ${esc(ago(e.t))} · ${esc(SRCL[e.src])}${e.src==='presse'&&nart>1?' · '+nart+' articles':''}</span></span><span class="r"><span class="sev s${e.sev}">${['','Faible','Moyen','Grave'][e.sev]}</span>${isRec(e)?'<span class="rec24">&lt; 24 h</span>':''}${proOf(e)?'<span class="sev s1">PRO</span>':''}${e.first>lastVisit?'<span class="new">NOUVEAU</span>':''}${st?`<span class="st">${{todo:'À contacter',done:'Contacté',out:'Écarté'}[st]}</span>`:''}</span></button>`}).join('')+(vis.length>shown?'<button class="more" id="bMore">Afficher 200 de plus</button>':'')
+    return `<button class="ev${sel===e.id?' sel':''}${isRec(e)?' rec':''}" role="listitem" data-id="${esc(e.id)}"><span class="dot" style="background:${TYPES[e.type].c}"></span><span><span class="t">${esc(e.title)}</span><span class="m">${esc(e.place||'Lieu non identifié')}${e.dep?' ('+esc(e.dep)+')':''} · ${esc(ago(e.t))} · ${esc(SRCL[e.src])}${e.src==='presse'&&nart>1?' · '+nart+' articles':''}</span></span><span class="r"><span class="sev s${e.sev}">${['','Faible','Moyen','Grave'][e.sev]}</span>${isRec(e)?'<span class="rec24">&lt; 24 h</span>':''}${proOf(e)?'<span class="sev s1">PRO</span>':''}${ctc(e)==='ok'?'<span class="ctc">CONTACTS</span>':ctc(e)==='id'?'<span class="ctc id">À COMPLÉTER</span>':''}${e.first>lastVisit?'<span class="new">NOUVEAU</span>':''}${st?`<span class="st">${{todo:'À contacter',done:'Contacté',out:'Écarté'}[st]}</span>`:''}</span></button>`}).join('')+(vis.length>shown?'<button class="more" id="bMore">Afficher 200 de plus</button>':'')
     :`<div class="empty">${all.length?'Aucun sinistre ne correspond aux filtres ou à la zone visible.':'En attente des premières données…'}</div>`;
   // compteurs par type (sans le filtre type) et frise 10 jours (sans le filtre jour)
   const byType={};all.filter(e=>base(e,{type:1})&&inView(e)).forEach(e=>byType[e.type]=(byType[e.type]||0)+1);
@@ -357,16 +359,17 @@ const ign=l=>`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.
 const attrIGN='© <a href="https://www.ign.fr/">IGN</a> Géoplateforme';
 const layers={'Plan IGN':L.tileLayer(ign('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2'),{maxZoom:19,attribution:attrIGN}),'Photos aériennes IGN':L.tileLayer(ign('ORTHOIMAGERY.ORTHOPHOTOS'),{maxZoom:19,attribution:attrIGN}),'Carte CARTO':L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'})};
 layers['Plan IGN'].addTo(map);L.control.layers(layers,null,{position:'topright'}).addTo(map);
-const cluster=L.markerClusterGroup({maxClusterRadius:40,showCoverageOnHover:false,iconCreateFunction:c=>{const n=c.getChildCount();const r=c.getAllChildMarkers().filter(m=>m.options.rec).length;const s=n<10?30:n<100?36:44;return L.divIcon({html:`<div class="cl${r?' rec':''}" style="width:${s}px;height:${s}px" title="${n} sinistre(s), dont ${r} de moins de 24 h">${n}${r?`<b>${r}</b>`:''}</div>`,className:'',iconSize:[s,s]})}}).addTo(map);
+const cluster=L.markerClusterGroup({maxClusterRadius:40,showCoverageOnHover:false,iconCreateFunction:c=>{const n=c.getChildCount();const ch=c.getAllChildMarkers(),r=ch.filter(m=>m.options.rec).length,k=ch.filter(m=>m.options.ctc==='ok').length;const s=n<10?30:n<100?36:44;return L.divIcon({html:`<div class="cl${r?' rec':''}" style="width:${s}px;height:${s}px" title="${n} sinistre(s), dont ${r} de moins de 24 h et ${k} avec contacts">${n}${r?`<b>${r}</b>`:''}${k?`<i>${k}</i>`:''}</div>`,className:'',iconSize:[s,s]})}}).addTo(map);
 const isRec=e=>Date.now()-e.t<DAY; // moins de 24 h depuis l'événement
-const icons={};const icon=(t,s,r)=>icons[t+s+r]??=L.divIcon({className:'',html:`<div class="mk ${r?'rec':'old'}" style="width:${8+s*4}px;height:${8+s*4}px;background:${TYPES[t].c}"></div>`,iconSize:[8+s*4,8+s*4]});
+const ctc=e=>{const w=e.who;return !w?'':(Array.isArray(w.ent)&&w.ent.length)||w.co?.cop?.length?'ok':'id'}; // contacts trouvés / cible repérée sans contact
+const icons={};const icon=(t,s,r,c)=>icons[t+s+r+c]??=L.divIcon({className:'',html:`<div class="mk${r?' rec':''}${c?' '+c:''}" style="width:${8+s*4}px;height:${8+s*4}px;background:${TYPES[t].c}"></div>`,iconSize:[8+s*4,8+s*4]});
 const markers={};let mapKey='';
-function drawMap(list){const pts=list.filter(e=>e.lat!=null);const key=pts.map(e=>e.id+e.sev+(isRec(e)?'r':'')).join();if(key===mapKey)return;mapKey=key;
+function drawMap(list){const pts=list.filter(e=>e.lat!=null);const key=pts.map(e=>e.id+e.sev+(isRec(e)?'r':'')+ctc(e)).join();if(key===mapKey)return;mapKey=key;
   cluster.clearLayers();for(const k in markers)delete markers[k];
-  cluster.addLayers(pts.map(e=>{const m=L.marker([e.lat,e.lon],{icon:icon(e.type,e.sev,isRec(e)),rec:isRec(e),title:e.title});m.on('click',()=>select(e.id,false));markers[e.id]=m;return m}))}
+  cluster.addLayers(pts.map(e=>{const m=L.marker([e.lat,e.lon],{icon:icon(e.type,e.sev,isRec(e),ctc(e)),rec:isRec(e),ctc:ctc(e),title:e.title});m.on('click',()=>select(e.id,false));markers[e.id]=m;return m}))}
 const ZONES=[['France',[[41.3,-5.2],[51.1,9.6]]],['Île-de-France',[[48.12,1.44],[49.24,3.56]]],['Corse',[[41.33,8.53],[43.03,9.57]]],['Guadeloupe',[[15.83,-61.81],[16.52,-61.0]]],['Martinique',[[14.38,-61.24],[14.88,-60.8]]],['Guyane',[[2.1,-54.6],[5.8,-51.6]]],['La Réunion',[[-21.4,55.2],[-20.85,55.85]]],['Mayotte',[[-13.0,45.0],[-12.6,45.32]]]];
 $('#zones').innerHTML=ZONES.map(([n],i)=>`<button data-z="${i}" class="${i?'':'sel'}">${n}</button>`).join('');
-$('#legend').innerHTML=Object.values(TYPES).map(v=>`<span><i style="background:${v.c}"></i>${v.l}</span>`).join('')+'<span><i class="lrec"></i>Moins de 24 h (cerclé jaune)</span><span><i class="lold" style="background:#888"></i>Plus ancien (estompé)</span>';
+$('#legend').innerHTML=Object.values(TYPES).map(v=>`<span><i style="background:${v.c}"></i>${v.l}</span>`).join('')+'<span><i class="lrec"></i>Moins de 24 h (cerclé jaune)</span><span><i class="lok"></i>Contacts trouvés (bord vert)</span><span><i class="lid"></i>Cible repérée, contacts à compléter (bord bleu)</span>';
 let mvT,holdUntil=0;map.on('moveend',()=>{if(Date.now()<holdUntil)return;clearTimeout(mvT);mvT=setTimeout(render,150)});
 
 // ---------- détail et prospection ----------
