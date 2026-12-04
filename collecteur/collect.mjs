@@ -29,9 +29,23 @@ const VS = {
 };
 const c = await _test.collect({ VS }, process.env.FORCE === '1' || !prev.state);
 c.ST._collecte.version = DATA_VERSION; fs.writeFileSync(OUT + 'state.json', JSON.stringify(c.ST));
+// « Qui contacter » : recherche automatique dans les registres publics pour chaque sinistre dont les articles citent
+// une entreprise, une adresse ou un bailleur. Refaite seulement si ces indices changent ou si un registre était en panne.
+const getJ = async u => { const r = await fetch(u, { headers: { 'User-Agent': 'veille-sinistres (GitHub Actions)' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() };
+let nWho = 0;
+for (const e of Object.values(c.EV).sort((a, b) => b.t - a.t)) {
+  if (e.src === 'firms' || nWho >= 30) continue; // 30 par passage : la file se vide en quelques collectes
+  const g = _test.whoGuess(e); if (!g.name && !g.adr) continue;
+  const w = e.who; if (w && w.name === g.name && w.adr === g.adr && !w.ent?.err && !w.co?.err) continue;
+  e.who = await _test.whoLookup(getJ, g.name, g.adr, e); nWho++;
+  await new Promise(r => setTimeout(r, 400)); // l'annuaire des entreprises limite à 7 appels par seconde
+}
+if (nWho) fs.writeFileSync(OUT + 'events.json', JSON.stringify(c.EV));
+console.log('Qui contacter :', nWho, 'recherche(s)');
+
 // liste courte des sinistres touchant des professionnels ou des collectivités (pour la recherche de contacts)
 const pro = Object.values(c.EV).filter(e => _test.proOf(e) && !e.indus && e.dep).sort((a, b) => b.t - a.t)
-  .map(e => ({ id: e.id, date: new Date(e.t).toISOString(), type: e.type, gravite: e.sev, titre: e.title, commune: e.place || '', insee: e.insee || '', departement: e.dep, sources: (e.items || []).slice(0, 3).map(i => ({ titre: i.title, media: i.source, url: i.url })) }));
+  .map(e => ({ id: e.id, date: new Date(e.t).toISOString(), type: e.type, gravite: e.sev, titre: e.title, commune: e.place || '', insee: e.insee || '', departement: e.dep, qui_contacter: e.who || null, sources: (e.items || []).slice(0, 3).map(i => ({ titre: i.title, media: i.source, url: i.url })) }));
 fs.writeFileSync(OUT + 'pro.json', JSON.stringify(pro, null, 1));
 console.log('Sinistres professionnels :', pro.length);
 for (const [k, s] of Object.entries(c.ST)) if (!k.startsWith('_')) console.log(`${k.padEnd(10)} ${s.statut ?? '-'} ${s.n ?? ''} ${s.message || ''}`);

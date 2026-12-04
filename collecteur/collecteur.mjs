@@ -75,6 +75,26 @@ const ADR=/(?:\b\d{1,4}(?:\s?(?:bis|ter))?,?\s+)?(?:[Rr]ue|[Aa]venue|[Bb]oulevar
 const guessAddr=t=>{const m=String(t||'').replace(/[’`]/g,"'").match(ADR);return m?m[0].split(/\s(?:à|au|aux|dans|en|près|après|pour|ce|cette|–|-|:)\s/)[0].trim():''};
 const BAIL=/\b(?:Paris Habitat|CDC Habitat|Immobili[èe]re 3F|Groupe 3F|RIVP|Elogie[- ]Siemp|Seqens|Vilogia|Logirep|Batig[èe]re|Erilia|Valophis|Logement Francilien|Unicil|Logirem|ICF Habitat|Emma[üu]s Habitat|Domaxis|Efidis|Osica|(?:[A-ZÉ][\wÀ-ÿ-]+ ){1,3}Habitat|Habitat (?:\d{2}\b|[A-ZÉ][\wÀ-ÿ-]+)|OPH (?:de |d')?[A-ZÉ][\wÀ-ÿ-]+)/u;
 const bailleur=t=>(String(t||'').replace(/[’`]/g,"'").match(BAIL)||[''])[0];
+const whoGuess=e=>{const t=[e.title,...(e.items||[]).map(i=>i.title)].join(' \n '),bail=bailleur(t);return {name:guessName(t,e.place)||bail,adr:guessAddr(t),bail}};
+const WHO_AE='https://recherche-entreprises.api.gouv.fr/search?per_page=3&q=',PLM=/^(75056|69123|13055)$/;
+const WHO_RNIC='https://tabular-api.data.gouv.fr/api/resources/3ea8e2c3-0038-464a-b17e-cd5c91f65ce2/data/?page_size=50';
+async function whoCompanies(get,name,e){let j={};
+  for(const f of [e.insee&&!PLM.test(e.insee)?'&code_commune='+e.insee:'',e.dep?'&departement='+e.dep:'',''].filter((f,i)=>f||i===2)){j=await get(WHO_AE+encodeURIComponent(name)+f);if(j.results?.length)break}
+  return (j.results||[]).map(r=>{const loc=(r.matching_etablissements||[]).find(m=>m.commune===e.insee||String(m.code_postal||'').startsWith(e.dep||'#'));
+    return {n:r.nom_complet,siren:r.siren,ferme:r.etat_administratif==='C',loc:loc?.adresse||'',siege:r.siege?.adresse||'',
+      dir:(r.dirigeants||[]).filter(x=>!/commissaire/i.test(x.qualite||'')).slice(0,4).map(x=>({p:x.type_dirigeant==='personne morale'?x.denomination:`${x.prenoms||''} ${String(x.nom||'').replace(/\s*\(.*\)/,'')}`.trim(),q:x.qualite||''}))}})}
+async function whoCopros(get,adr,e){
+  let b=(await get('https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(adr+' '+(e.place||''))+(e.insee&&!PLM.test(e.insee)?'&citycode='+e.insee:'')))?.features?.[0];
+  if(b&&e.dep&&!String(b.properties.citycode).startsWith(e.dep))b=null; // pas d'homonyme dans un autre département
+  if(!b)return {ban:null,cop:[]};
+  const [lon,lat]=b.geometry.coordinates,P=b.properties;
+  const dist=r=>Math.hypot((r.latitude-lat)*111e3,(r.longitude-lon)*111e3*Math.cos(lat*Math.PI/180));
+  const rs=((await get(WHO_RNIC+`&latitude__greater=${lat-7e-4}&latitude__less=${lat+7e-4}&longitude__greater=${lon-1e-3}&longitude__less=${lon+1e-3}`)).data||[]).map(r=>({r,d:dist(r)})).filter(x=>x.d<=80).sort((a,b)=>a.d-b.d).slice(0,6);
+  return {ban:{l:P.label,ok:P.score>=.6&&P.type==='housenumber'},cop:rs.map(({r,d})=>({n:r.nom_usage_copropriete||'',a:r.adresse_reference||'',d:Math.round(d),lots:r.nombre_total_lots,hab:r.nombre_lots_habitation,imm:r.numero_immatriculation||'',
+    syn:/non partag/i.test(r.raison_sociale_representant_legal||'')?'':(r.raison_sociale_representant_legal||''),type:r.type_syndic||'',mandat:r.mandat_en_cours==='Mandat en cours',siret:r.siret_representant_legal||''}))}}
+async function whoLookup(get,name,adr,e){const fail=err=>({err:String(err.message||err)});
+  const [ent,co]=await Promise.all([name?whoCompanies(get,name,e).catch(fail):null,adr?whoCopros(get,adr,e).catch(fail):null]);
+  return {name,adr,ent,co,at:Date.now()}}
 const firmsSev=max=>max>30?3:max>=8?2:1;
 const gustSev=g=>g>=130?3:g>=110?2:1;
 
@@ -404,4 +424,4 @@ export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(collect(env, false)) },
 };
 // pour les tests
-export const _test = { collect, rpc, parseRSS, parseTelegram, decode, strip, Ctx, isPro, proOf };
+export const _test = { collect, rpc, parseRSS, parseTelegram, decode, strip, Ctx, isPro, proOf, whoGuess, whoLookup };
